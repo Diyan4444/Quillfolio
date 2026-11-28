@@ -236,10 +236,10 @@ test.describe.serial('Editor Toolbar Layout Shift, Undo/Redo & Autosave Tests', 
       await expect(downloadBtn).toBeVisible();
       await expect(statusSlot).toBeVisible();
 
-      // Ensure slot has fixed width 145px in every viewport
+      // Ensure slot has fixed width 196px (SAVE_STATUS_SLOT_WIDTH) in every viewport
       const slotBox = await statusSlot.boundingBox();
       expect(slotBox).toBeTruthy();
-      expect(Math.round(slotBox!.width)).toBe(145);
+      expect(Math.round(slotBox!.width)).toBe(196);
 
       // Verify scrollWidth <= clientWidth so text does not truncate or scroll
       const noOverflow = await statusSlot.evaluate((el) => el.scrollWidth <= el.clientWidth);
@@ -298,8 +298,8 @@ test.describe.serial('Editor Toolbar Layout Shift, Undo/Redo & Autosave Tests', 
         expect(currentDownload).toBeTruthy();
         expect(currentSlot).toBeTruthy();
 
-        // Slot width must stay 145px in every state
-        expect(Math.round(currentSlot!.width)).toBe(145);
+        // Slot width must stay 196px (SAVE_STATUS_SLOT_WIDTH) in every state
+        expect(Math.round(currentSlot!.width)).toBe(196);
         const slotNoOverflow = await statusSlot.evaluate((el) => el.scrollWidth <= el.clientWidth);
         expect(slotNoOverflow).toBe(true);
 
@@ -777,5 +777,86 @@ test.describe.serial('Editor Toolbar Layout Shift, Undo/Redo & Autosave Tests', 
       expect(savedPath).toBeTruthy();
       expect(unsavedPath).toBeTruthy();
     }
+  });
+
+  test('8. (8K-2) Header height, preview top, slot width, and text non-clipping across 1024..1920px at 100% and 125% zoom', async ({ page }) => {
+    if (!createdDocId) test.skip();
+    test.setTimeout(120000);
+
+    await page.goto(`/editor/${createdDocId}`);
+    await page.waitForLoadState('load');
+    await expect(page.locator('#save-status-slot')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('#pdf-preview-scroll-container')).toBeVisible({ timeout: 15000 });
+
+    const widths = [1024, 1100, 1280, 1440, 1920];
+    const zooms = [1, 1.25];
+    const states: Array<{ status: 'saved' | 'saving' | 'unsaved' | 'error'; err?: string | null }> = [
+      { status: 'saved', err: null },
+      { status: 'saving', err: null },
+      { status: 'unsaved', err: null },
+      { status: 'error', err: 'Save failed' },
+    ];
+
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const zoom of zooms) {
+        await page.evaluate((z) => {
+          document.documentElement.style.zoom = String(z);
+        }, zoom);
+        await page.waitForTimeout(50);
+
+        let baseHeaderHeight: number | null = null;
+        let basePreviewTop: number | null = null;
+        let baseSlotWidth: number | null = null;
+
+        for (const st of states) {
+          await page.evaluate(({ s, e }) => {
+            (window as any).__setTestSaveStatus?.(s, e);
+          }, { s: st.status, e: st.err ?? null });
+          await page.waitForTimeout(40);
+
+          const metrics = await page.evaluate(() => {
+            const header = document.querySelector('header');
+            const preview = document.getElementById('pdf-preview-scroll-container');
+            const slot = document.getElementById('save-status-slot');
+            if (!header || !preview || !slot) return null;
+            const textSpans = Array.from(slot.querySelectorAll('span')).filter((sp) => (sp.textContent || '').trim().length > 0);
+            const anyClipped = slot.scrollWidth > slot.clientWidth || textSpans.some((sp) => sp.scrollWidth > sp.clientWidth);
+            return {
+              headerHeight: header.getBoundingClientRect().height,
+              previewTop: preview.getBoundingClientRect().top,
+              slotWidth: slot.getBoundingClientRect().width,
+              anyClipped,
+            };
+          });
+
+          expect(metrics, `Missing DOM elements at ${width}px zoom=${zoom} state=${st.status}`).not.toBeNull();
+          expect(metrics!.anyClipped, `Status text clipped at ${width}px zoom=${zoom} state=${st.status}`).toBe(false);
+
+          if (baseHeaderHeight === null) {
+            baseHeaderHeight = metrics!.headerHeight;
+            basePreviewTop = metrics!.previewTop;
+            baseSlotWidth = metrics!.slotWidth;
+          } else {
+            expect(
+              Math.abs(metrics!.headerHeight - baseHeaderHeight),
+              `Header height shifted at ${width}px zoom=${zoom} state=${st.status}`
+            ).toBeLessThanOrEqual(0.05);
+            expect(
+              Math.abs(metrics!.previewTop - basePreviewTop!),
+              `Preview top shifted at ${width}px zoom=${zoom} state=${st.status}`
+            ).toBeLessThanOrEqual(0.05);
+            expect(
+              Math.abs(metrics!.slotWidth - baseSlotWidth!),
+              `Status slot width shifted at ${width}px zoom=${zoom} state=${st.status}`
+            ).toBeLessThanOrEqual(0.05);
+          }
+        }
+      }
+    }
+
+    await page.evaluate(() => {
+      document.documentElement.style.zoom = '';
+    });
   });
 });

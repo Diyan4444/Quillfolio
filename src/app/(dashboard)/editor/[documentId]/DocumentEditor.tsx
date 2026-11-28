@@ -61,6 +61,15 @@ import {
 } from '@/lib/editor/locate-line';
 import type { ActivePageHighlight, PageSelectPayload } from '@/components/editor/LivePdfPreview';
 import type { FloatingToolbarAnchor } from '@/components/editor/rich-text/FloatingPageToolbar';
+
+/**
+ * Fixed width (px) for the editor header save-status slot (#save-status-slot).
+ * Measured in Chromium with bundled Noto Sans 600 at 12px (including icon/dot + px-2):
+ * - Saved: 73.36px | Saving...: 88.09px | Conflict: 84.30px | Offline + Retry: 130.23px
+ * - Unsaved changes: 136.64px | Save failed + Retry: 153.91px | Session expired + Retry: 181.77px
+ * 181.77px + ~14px headroom = 196px so every status fits in one fixed box without wrapping or clipping.
+ */
+const SAVE_STATUS_SLOT_WIDTH = 196;
 import {
   DndContext,
   closestCenter,
@@ -486,7 +495,12 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
   // Expose status setter for automated E2E layout tests in browser
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      (window as any).__setTestSaveStatus = (status: any) => setSaveStatus(status);
+      (window as any).__setTestSaveStatus = (status: any, errorMessage?: string | null) => {
+        setSaveStatus(status);
+        if (errorMessage !== undefined) {
+          setSaveError(errorMessage);
+        }
+      };
     }
   }, []);
 
@@ -1648,9 +1662,9 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
         className="glass-panel border-b glass-divider px-3 sm:px-4 py-2 sm:py-2.5 sticky top-0 z-30"
         style={{ borderRadius: 0 }}
       >
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-2">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row lg:flex-nowrap sm:items-center sm:justify-between gap-2.5 sm:gap-2">
           {/* Back & Document Title (Row 1 on mobile) */}
-          <div className="flex items-center gap-2 w-full sm:w-auto min-w-0">
+          <div className="flex items-center gap-2 w-full sm:w-auto sm:flex-1 min-w-0">
             <Link
               href="/dashboard"
               className="btn-glass-secondary min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 sm:w-8 sm:h-8 p-2.5 sm:p-1.5 rounded-md transition-colors focus:outline-none focus:ring-2 focus:ring-[#FFFDF9] flex items-center justify-center flex-shrink-0"
@@ -1660,7 +1674,7 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
               <ArrowLeft className="w-4 h-4" />
             </Link>
 
-            <div className="flex flex-col min-w-0 flex-1 sm:flex-initial">
+            <div className="flex flex-col min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
                 <input
                   type="text"
@@ -1671,7 +1685,7 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
                     setMeta(updated);
                     pushHistory(updated, sections);
                   }}
-                  className="font-display font-bold text-sm sm:text-base bg-[#FFFDF9] text-[#24221F] border border-[#D8D0C5] focus:border-[#800021] rounded px-1.5 py-1 sm:py-0.5 w-full sm:w-44 lg:w-56 truncate transition-colors"
+                  className="font-display font-bold text-sm sm:text-base bg-[#FFFDF9] text-[#24221F] border border-[#D8D0C5] focus:border-[#800021] rounded px-1.5 py-1 sm:py-0.5 w-full sm:w-44 lg:w-full lg:max-w-[224px] truncate transition-colors"
                   placeholder="Document Title"
                 />
                 <span className="hidden xl:inline text-[11px] text-[#FFFDF9] whitespace-nowrap">
@@ -1786,40 +1800,41 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
             <div
               id="save-status-slot"
               aria-live="polite"
-              className="w-[145px] flex-shrink-0 min-h-[44px] sm:min-h-0 sm:h-8 inline-flex items-center gap-1.5 px-2 rounded-md bg-[#FFFFFF] border border-transparent text-xs font-semibold overflow-hidden whitespace-nowrap"
+              style={{ width: `${SAVE_STATUS_SLOT_WIDTH}px`, flexBasis: `${SAVE_STATUS_SLOT_WIDTH}px` }}
+              className="flex-shrink-0 justify-start min-h-[44px] sm:min-h-0 sm:h-8 inline-flex items-center gap-1.5 px-2 rounded-md bg-[#FFFFFF] border border-transparent text-xs font-semibold overflow-hidden whitespace-nowrap"
             >
               {saveStatus === 'saved' && (
-                <span className="text-emerald-700 flex items-center gap-1.5 truncate">
+                <span className="text-emerald-700 flex items-center gap-1.5 min-w-0">
                   <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />
-                  <span className="truncate">Saved</span>
+                  <span className="whitespace-nowrap overflow-hidden text-ellipsis">Saved</span>
                 </span>
               )}
               {saveStatus === 'saving' && (
-                <span className="text-[#800021] flex items-center gap-1.5 truncate">
+                <span className="text-[#800021] flex items-center gap-1.5 min-w-0">
                   <Loader2 className="w-3.5 h-3.5 animate-spin flex-shrink-0" />
-                  <span className="truncate">Saving...</span>
+                  <span className="whitespace-nowrap overflow-hidden text-ellipsis">Saving...</span>
                 </span>
               )}
               {saveStatus === 'unsaved' && (
-                <span className="text-[#333333] flex items-center gap-1.5 truncate">
+                <span className="text-[#333333] flex items-center gap-1.5 min-w-0">
                   <span className="w-2 h-2 rounded-full bg-amber-500 flex-shrink-0" />
-                  <span className="truncate">Unsaved changes</span>
+                  <span className="whitespace-nowrap overflow-hidden text-ellipsis">Unsaved changes</span>
                 </span>
               )}
               {saveStatus === 'conflict' && (
-                <span className="text-[#800021] flex items-center gap-1.5 truncate font-bold">
+                <span className="text-[#800021] flex items-center gap-1.5 min-w-0 font-bold">
                   <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
-                  <span className="truncate">Conflict</span>
+                  <span className="whitespace-nowrap overflow-hidden text-ellipsis">Conflict</span>
                 </span>
               )}
               {saveStatus === 'error' && (
-                <div className="flex items-center justify-between w-full">
+                <div className="flex items-center justify-between w-full min-w-0">
                   <span
-                    className="text-red-700 flex items-center gap-1.5 truncate font-bold"
+                    className="text-red-700 flex items-center gap-1.5 min-w-0 font-bold"
                     title={saveError || 'Save failed'}
                   >
                     <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
-                    <span className="truncate">{saveError || 'Error'}</span>
+                    <span className="whitespace-nowrap overflow-hidden text-ellipsis">{saveError || 'Save failed'}</span>
                   </span>
                   <button
                     type="button"
@@ -1834,10 +1849,10 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
                 </div>
               )}
               {saveStatus === 'offline' && (
-                <div className="flex items-center justify-between w-full">
-                  <span className="text-[#333333] flex items-center gap-1.5 truncate">
+                <div className="flex items-center justify-between w-full min-w-0">
+                  <span className="text-[#333333] flex items-center gap-1.5 min-w-0">
                     <WifiOff className="w-3.5 h-3.5 flex-shrink-0" />
-                    <span className="truncate">{saveError || 'Offline'}</span>
+                    <span className="whitespace-nowrap overflow-hidden text-ellipsis">{saveError || 'Offline'}</span>
                   </span>
                   <button
                     type="button"
