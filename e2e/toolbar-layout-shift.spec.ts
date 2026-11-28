@@ -859,4 +859,110 @@ test.describe.serial('Editor Toolbar Layout Shift, Undo/Redo & Autosave Tests', 
       document.documentElement.style.zoom = '';
     });
   });
+
+  test('9. (8K-3) Preview toolbar height, page top, Fit-to-width row, and no Updating text during re-render', async ({ page }) => {
+    if (!createdDocId) test.skip();
+    test.setTimeout(120000);
+
+    await page.goto(`/editor/${createdDocId}`);
+    await page.waitForLoadState('load');
+    await expect(page.locator('#preview-toolbar')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('#pdf-preview-scroll-container canvas').first()).toBeVisible({ timeout: 20000 });
+    await page.waitForFunction(() => document.querySelector('[data-preview-state="idle"]') !== null, { timeout: 15000 });
+
+    const widths = [1024, 1100, 1280, 1440, 1920];
+    const zooms = [1, 1.25];
+    let editIndex = 0;
+
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const zoom of zooms) {
+        await page.evaluate((z) => {
+          document.documentElement.style.zoom = String(z);
+        }, zoom);
+        await page.waitForTimeout(50);
+
+        // Focus first editable field in Content panel first so Playwright fill() does not scroll after baseline capture
+        const contentInput = page.locator('main input[type="text"]').first();
+        await contentInput.click();
+        await page.waitForTimeout(50);
+
+        const before = await page.evaluate(() => {
+          const toolbar = document.getElementById('preview-toolbar');
+          const canvas = document.querySelector('#pdf-preview-scroll-container canvas');
+          const slider = document.getElementById('preview-zoom-slider');
+          const fitBtn = document.getElementById('preview-fit-width-btn');
+          if (!toolbar || !canvas || !slider || !fitBtn) return null;
+          const sliderRect = slider.getBoundingClientRect();
+          const fitRect = fitBtn.getBoundingClientRect();
+          return {
+            toolbarHeight: toolbar.getBoundingClientRect().height,
+            pageTop: canvas.getBoundingClientRect().top,
+            sliderMidY: sliderRect.top + sliderRect.height / 2,
+            fitMidY: fitRect.top + fitRect.height / 2,
+          };
+        });
+
+        expect(before, `Missing preview elements at ${width}px zoom=${zoom}`).not.toBeNull();
+        expect(
+          Math.abs(before!.sliderMidY - before!.fitMidY),
+          `"Fit to width" wrapped onto another row at ${width}px zoom=${zoom}`
+        ).toBeLessThanOrEqual(4);
+
+        // Trigger a preview re-render by editing the Content panel field
+        editIndex += 1;
+        await contentInput.fill(`Toolbar Precision ${editIndex}`);
+
+        // Sample during and after re-render
+        let sawUpdatingText = false;
+        let maxHeightDiff = 0;
+        let maxTopDiff = 0;
+
+        for (let i = 0; i < 20; i++) {
+          await page.waitForTimeout(40);
+          const sample = await page.evaluate(() => {
+            const toolbar = document.getElementById('preview-toolbar');
+            const canvas = document.querySelector('#pdf-preview-scroll-container canvas');
+            const stateEl = document.querySelector('[data-preview-state]');
+            return {
+              toolbarHeight: toolbar?.getBoundingClientRect().height ?? -1,
+              pageTop: canvas?.getBoundingClientRect().top ?? -1,
+              hasUpdating: (document.body.innerText || '').includes('Updating'),
+              state: stateEl?.getAttribute('data-preview-state') ?? '',
+            };
+          });
+          if (sample.hasUpdating) sawUpdatingText = true;
+          if (sample.toolbarHeight >= 0) {
+            maxHeightDiff = Math.max(maxHeightDiff, Math.abs(sample.toolbarHeight - before!.toolbarHeight));
+          }
+          if (sample.pageTop >= 0) {
+            maxTopDiff = Math.max(maxTopDiff, Math.abs(sample.pageTop - before!.pageTop));
+          }
+          if (i >= 10 && sample.state === 'idle') break;
+        }
+
+        await page.waitForFunction(() => document.querySelector('[data-preview-state="idle"]') !== null, { timeout: 15000 });
+        const after = await page.evaluate(() => {
+          const toolbar = document.getElementById('preview-toolbar');
+          const canvas = document.querySelector('#pdf-preview-scroll-container canvas');
+          return {
+            toolbarHeight: toolbar?.getBoundingClientRect().height ?? -1,
+            pageTop: canvas?.getBoundingClientRect().top ?? -1,
+            hasUpdating: (document.body.innerText || '').includes('Updating'),
+          };
+        });
+
+        expect(sawUpdatingText, `Found "Updating" text during re-render at ${width}px zoom=${zoom}`).toBe(false);
+        expect(after.hasUpdating, `Found "Updating" text after re-render at ${width}px zoom=${zoom}`).toBe(false);
+        expect(maxHeightDiff, `Toolbar height shifted during re-render at ${width}px zoom=${zoom}`).toBeLessThanOrEqual(0.05);
+        expect(maxTopDiff, `Preview page top shifted during re-render at ${width}px zoom=${zoom}`).toBeLessThanOrEqual(0.05);
+        expect(Math.abs(after.toolbarHeight - before!.toolbarHeight), `Toolbar height shifted after re-render at ${width}px zoom=${zoom}`).toBeLessThanOrEqual(0.05);
+        expect(Math.abs(after.pageTop - before!.pageTop), `Preview page top shifted after re-render at ${width}px zoom=${zoom}`).toBeLessThanOrEqual(0.05);
+      }
+    }
+
+    await page.evaluate(() => {
+      document.documentElement.style.zoom = '';
+    });
+  });
 });

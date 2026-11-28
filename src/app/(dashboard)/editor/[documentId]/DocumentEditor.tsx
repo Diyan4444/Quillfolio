@@ -1674,8 +1674,8 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
               <ArrowLeft className="w-4 h-4" />
             </Link>
 
-            <div className="flex flex-col min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
+            <div className="flex flex-col min-w-0 flex-1 overflow-hidden">
+              <div className="flex items-center gap-1.5 min-w-0">
                 <input
                   type="text"
                   aria-label="Document Title"
@@ -1685,7 +1685,7 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
                     setMeta(updated);
                     pushHistory(updated, sections);
                   }}
-                  className="font-display font-bold text-sm sm:text-base bg-[#FFFDF9] text-[#24221F] border border-[#D8D0C5] focus:border-[#800021] rounded px-1.5 py-1 sm:py-0.5 w-full sm:w-44 lg:w-full lg:max-w-[224px] truncate transition-colors"
+                  className="font-display font-bold text-sm sm:text-base bg-[#FFFDF9] text-[#24221F] border border-[#D8D0C5] focus:border-[#800021] rounded px-1.5 py-1 sm:py-0.5 w-full min-w-0 sm:w-44 lg:w-full lg:max-w-[224px] truncate transition-colors"
                   placeholder="Document Title"
                 />
                 <span className="hidden xl:inline text-[11px] text-[#FFFDF9] whitespace-nowrap">
