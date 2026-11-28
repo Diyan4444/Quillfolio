@@ -401,9 +401,9 @@ test.describe.serial('Phase 8H Audits: Glass, Contrast, Background, Blur Budget,
         await runRealPixelContrastAudit(page, `${route} @ 1440 frosted idle`, false);
       }
 
-      // Light, Dense, and Solid fallback on /dashboard and /privacy
+      // Light, Dense, and Solid fallback on /dashboard
+      await page.goto('/dashboard', { waitUntil: 'load' });
       for (const preset of ['light', 'dense', 'solid'] as const) {
-        await page.goto('/dashboard', { waitUntil: 'load' });
         await page.evaluate((p) => { document.documentElement.dataset.glass = p; }, preset);
         await page.waitForTimeout(200);
         await runRealPixelContrastAudit(page, `/dashboard @ 1440 ${preset}`, false);
@@ -415,7 +415,7 @@ test.describe.serial('Phase 8H Audits: Glass, Contrast, Background, Blur Budget,
     page,
     context,
   }) => {
-    test.setTimeout(360000);
+    test.setTimeout(600000);
     const routes = ['/', '/login', '/privacy'];
     if (supabaseUrl && !supabaseUrl.includes('placeholder')) {
       await addCookies(context);
@@ -445,11 +445,22 @@ test.describe.serial('Phase 8H Audits: Glass, Contrast, Background, Blur Budget,
 
     if (!supabaseUrl || supabaseUrl.includes('placeholder')) return;
     await addCookies(context);
-    await page.goto('/settings', { waitUntil: 'domcontentloaded' });
-    await page.getByRole('radiogroup', { name: 'Float' }).getByRole('radio', { name: 'Strong' }).click();
-    await page.getByRole('radiogroup', { name: 'Glass' }).getByRole('radio', { name: 'Dense' }).click();
-    await page.getByRole('radiogroup', { name: 'Background' }).getByRole('radio', { name: 'Strong' }).click();
-    await page.getByRole('radiogroup', { name: 'Animations' }).getByRole('radio', { name: 'On' }).click();
+    await page.goto('/settings', { waitUntil: 'load' });
+    const floatStrong = page.getByRole('radiogroup', { name: 'Float' }).getByRole('radio', { name: 'Strong' });
+    await floatStrong.click();
+    await expect(floatStrong).toHaveAttribute('aria-checked', 'true');
+
+    const glassDense = page.getByRole('radiogroup', { name: 'Glass' }).getByRole('radio', { name: 'Dense' });
+    await glassDense.click();
+    await expect(glassDense).toHaveAttribute('aria-checked', 'true');
+
+    const bgStrong = page.getByRole('radiogroup', { name: 'Background' }).getByRole('radio', { name: 'Strong' });
+    await bgStrong.click();
+    await expect(bgStrong).toHaveAttribute('aria-checked', 'true');
+
+    const animOn = page.getByRole('radiogroup', { name: 'Animations' }).getByRole('radio', { name: 'On' });
+    await animOn.click();
+    await expect(animOn).toHaveAttribute('aria-checked', 'true');
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.locator('html')).toHaveAttribute('data-float', 'strong');

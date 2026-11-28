@@ -56,7 +56,7 @@ export default defineConfig({
     },
     {
       name: 'webkit',
-      testMatch: /phase8g-browsers\.spec\.ts/,
+      testMatch: /phase8g-browsers\.spec\.ts|phase8k1-page-formatting\.spec\.ts/,
       use: {
         ...devices['Desktop Safari'],
       },

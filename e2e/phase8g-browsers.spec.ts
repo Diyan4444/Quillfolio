@@ -19,7 +19,15 @@ test.describe.serial('Phase 8G Cross-Browser Verification (Chromium, Firefox, We
   const capturedCookies: Record<string, string> = {};
   let docId = '';
 
-  test.beforeAll(async () => {
+  test.beforeEach(({ browserName }) => {
+    test.skip(
+      browserName === 'firefox',
+      'Blocked by Windows Application Control policy (HResult 4551 / spawn UNKNOWN on firefox.exe)'
+    );
+  });
+
+  test.beforeAll(async ({ browserName }) => {
+    if (browserName === 'firefox') return;
     if (!supabaseUrl || !serviceKey || supabaseUrl.includes('placeholder')) return;
     assertTestProjectRefAllowed(supabaseUrl);
 

@@ -295,7 +295,7 @@ export function SettingsClient({ user }: SettingsClientProps) {
           as="nav"
           variant="frosted"
           aria-label="Settings sections"
-          className="w-full lg:w-56 shrink-0 p-2 lg:sticky lg:top-6"
+          className="w-full lg:w-48 xl:w-56 shrink-0 p-2 lg:sticky lg:top-6"
         >
           <ul className="flex flex-wrap lg:flex-col gap-1.5">
             {SUBNAV_ITEMS.map((item) => {
@@ -391,7 +391,7 @@ export function SettingsClient({ user }: SettingsClientProps) {
                       {revealedUserId}
                     </div>
                   ) : (
-                    <div className="text-xs sm:text-sm tracking-wider" style={{ color: GLASS_TOKENS.fgMuted }}>
+                    <div className="text-xs sm:text-sm tracking-wider break-all" style={{ color: GLASS_TOKENS.fgMuted }}>
                       <span aria-hidden="true">{MASKED_UUID_BULLETS}</span>
                       <span className="sr-only">User ID hidden</span>
                     </div>

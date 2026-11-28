@@ -34,7 +34,8 @@ export interface RichTextFieldHandle {
   removeLink: (range?: Range | null) => void;
   clearFormatting: () => void;
   saveSelection: () => Range | null;
-  focus: () => void;
+  setVisibleRange: (start: number, end: number, focusField?: boolean) => Range | null;
+  focus: (preventScroll?: boolean) => void;
 }
 
 interface RichTextContextValue {
@@ -46,6 +47,10 @@ interface RichTextContextValue {
   setSavedRange: (range: Range | null) => void;
   registerActiveField: (handle: RichTextFieldHandle) => void;
   unregisterActiveField: (handle: RichTextFieldHandle) => void;
+  registerFieldElement: (el: HTMLElement, handle: RichTextFieldHandle) => void;
+  unregisterFieldElement: (el: HTMLElement) => void;
+  activateFieldElement: (el: HTMLElement, start: number, end: number, focusField?: boolean) => boolean;
+  clearActiveTarget: () => void;
   refreshToolbarState: () => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -84,6 +89,7 @@ export function RichTextProvider({
 }) {
   const activeHandleRef = useRef<RichTextFieldHandle | null>(null);
   const savedRangeRef = useRef<Range | null>(null);
+  const fieldElementsRef = useRef<Map<HTMLElement, RichTextFieldHandle>>(new Map());
   const [activeState, setActiveState] = useState<ActiveRichTextState>(DEFAULT_STATE);
   const [linkPopoverOpen, setLinkPopoverOpen] = useState(false);
 
@@ -112,6 +118,33 @@ export function RichTextProvider({
     savedRangeRef.current = range;
   }, []);
 
+  const registerFieldElement = useCallback((el: HTMLElement, handle: RichTextFieldHandle) => {
+    fieldElementsRef.current.set(el, handle);
+  }, []);
+
+  const unregisterFieldElement = useCallback((el: HTMLElement) => {
+    fieldElementsRef.current.delete(el);
+  }, []);
+
+  const activateFieldElement = useCallback(
+    (el: HTMLElement, start: number, end: number, focusField = false): boolean => {
+      const handle = fieldElementsRef.current.get(el);
+      if (!handle) return false;
+      activeHandleRef.current = handle;
+      const range = handle.setVisibleRange(start, end, focusField);
+      if (range) savedRangeRef.current = range;
+      setActiveState({ ...handle.getState(), active: true });
+      return true;
+    },
+    []
+  );
+
+  const clearActiveTarget = useCallback(() => {
+    activeHandleRef.current = null;
+    savedRangeRef.current = null;
+    setActiveState(DEFAULT_STATE);
+  }, []);
+
   return (
     <RichTextContext.Provider
       value={{
@@ -123,6 +156,10 @@ export function RichTextProvider({
         setSavedRange,
         registerActiveField,
         unregisterActiveField,
+        registerFieldElement,
+        unregisterFieldElement,
+        activateFieldElement,
+        clearActiveTarget,
         refreshToolbarState,
         onUndo,
         onRedo,
@@ -137,4 +174,16 @@ export function RichTextProvider({
 
 export function useRichTextContext() {
   return useContext(RichTextContext);
+}
+
+export function RichTextBridge({
+  apiRef,
+}: {
+  apiRef: React.MutableRefObject<RichTextContextValue | null>;
+}) {
+  const ctx = useRichTextContext();
+  React.useEffect(() => {
+    apiRef.current = ctx;
+  });
+  return null;
 }

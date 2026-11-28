@@ -15,6 +15,7 @@ export interface LayoutSettings {
   pageMargin?: number;    // 24..56 pt, step 2
   underlineLinks?: boolean;
   pageNumbers?: boolean;
+  richText?: boolean;
 }
 
 export interface DocumentMeta {

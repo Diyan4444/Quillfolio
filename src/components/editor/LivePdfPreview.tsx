@@ -6,6 +6,24 @@ import { compilePdfBytes, warmPdfWorker } from '@/lib/pdf/compilePdfClient';
 import { ZoomIn, ZoomOut, AlertCircle, RefreshCw } from 'lucide-react';
 import { QuillfolioWordmark, SkeletonBlock } from '@/components/ui/LoadingSystem';
 
+export interface PageSelectPayload {
+  selectedText: string;
+  startLineText: string;
+  endLineText: string;
+  startOccurrenceIndex: number;
+  endOccurrenceIndex: number;
+  startGlobalRatio: number;
+  endGlobalRatio: number;
+  caretOffsetInLine: number;
+  anchor: { top: number; left: number } | null;
+}
+
+export interface ActivePageHighlight {
+  lineText: string;
+  occurrenceIndex: number;
+  kind: 'outline' | 'selection';
+}
+
 interface LivePdfPreviewProps {
   meta: DocumentMeta;
   sections: DocumentSection[];
@@ -18,6 +36,8 @@ interface LivePdfPreviewProps {
     globalRatio: number;
     occurrenceIndex: number;
   }) => void;
+  onPageSelect?: (payload: PageSelectPayload) => void;
+  activePageHighlight?: ActivePageHighlight | null;
 }
 
 function hashDocumentPayload(meta: DocumentMeta, sections: DocumentSection[]): string {
@@ -36,11 +56,14 @@ export function LivePdfPreview({
   onPageCountChange,
   onTextExtracted,
   onLocateLine,
+  onPageSelect,
+  activePageHighlight,
 }: LivePdfPreviewProps) {
   const [numPages, setNumPages] = useState<number>(1);
   const [scale, setScale] = useState<number>(1.0);
   const [isCompiling, setIsCompiling] = useState<boolean>(false);
   const [hasRenderedOnce, setHasRenderedOnce] = useState<boolean>(false);
+  const [renderTick, setRenderTick] = useState<number>(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const hasRenderedOnceRef = useRef<boolean>(false);
@@ -53,11 +76,16 @@ export function LivePdfPreview({
   const onPageCountChangeRef = useRef(onPageCountChange);
   const onTextExtractedRef = useRef(onTextExtracted);
   const onLocateLineRef = useRef(onLocateLine);
+  const onPageSelectRef = useRef(onPageSelect);
+  const activePageHighlightRef = useRef(activePageHighlight);
+  const dragStartSpanRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     onPageCountChangeRef.current = onPageCountChange;
     onTextExtractedRef.current = onTextExtracted;
     onLocateLineRef.current = onLocateLine;
+    onPageSelectRef.current = onPageSelect;
+    activePageHighlightRef.current = activePageHighlight;
   });
 
   // Warm the PDF compilation worker, pdfjs-dist chunk, and pdf.worker.min.mjs immediately on mount
@@ -189,19 +217,22 @@ export function LivePdfPreview({
 
           pageCard.appendChild(canvas);
 
-          // Interactive transparent pdf.js text layer overlay for click-to-locate
-          const textContent = pageTextContents[i];
-          if (textContent && Array.isArray(textContent.items)) {
+          // Build selectable pdf.js text layer only for rendered/visible pages (5.5)
+          const buildTextLayerForPage = () => {
+            if (pageCard.querySelector('[data-pdf-text-layer="true"]')) return;
+            const textContent = pageTextContents[i];
+            if (!textContent || !Array.isArray(textContent.items)) return;
             const unscaledViewport = pageObj.getViewport({ scale: 1 });
-            const lineBuckets = new Map<number, Array<{ str: string; x: number; y: number; h: number }>>();
+            const lineBuckets = new Map<number, Array<{ str: string; x: number; y: number; w: number; h: number }>>();
             for (const item of textContent.items as any[]) {
               if (!item || typeof item.str !== 'string' || !item.str.trim() || !Array.isArray(item.transform)) continue;
               const pdfX = Number(item.transform[4]) || 0;
               const pdfY = Number(item.transform[5]) || 0;
+              const w = Math.max(4, Number(item.width) || item.str.length * 4.5);
               const h = Math.max(8, Number(item.height) || Math.abs(Number(item.transform[3])) || 10);
               const bucketKey = Math.round(pdfY / 3) * 3;
               const arr = lineBuckets.get(bucketKey) || [];
-              arr.push({ str: item.str, x: pdfX, y: pdfY, h });
+              arr.push({ str: item.str, x: pdfX, y: pdfY, w, h });
               lineBuckets.set(bucketKey, arr);
             }
 
@@ -210,64 +241,79 @@ export function LivePdfPreview({
               .map(([bucketY, parts]) => {
                 parts.sort((a, b) => a.x - b.x);
                 const text = parts.map((p) => p.str).join(' ').replace(/\s+/g, ' ').trim();
+                const minX = parts[0].x;
+                const last = parts[parts.length - 1];
+                const totalW = Math.max(12, last.x + last.w - minX);
                 const maxH = parts.reduce((m, p) => Math.max(m, p.h), 10);
-                return { text, pdfY: bucketY, height: maxH };
+                return { text, pdfX: minX, pdfY: bucketY, width: totalW, height: maxH };
               })
               .filter((l) => l.text.length > 0);
 
             const textLayer = document.createElement('div');
-            textLayer.className = 'pdf-text-layer absolute inset-0';
+            textLayer.className = 'pdf-text-layer absolute inset-0 select-text';
+            textLayer.style.userSelect = 'text';
+            textLayer.style.webkitUserSelect = 'text';
+            textLayer.style.pointerEvents = 'auto';
             textLayer.setAttribute('data-pdf-text-layer', 'true');
+
             for (const line of lines) {
+              const leftPct = Math.max(0, Math.min(95, (line.pdfX / unscaledViewport.width) * 100));
+              const widthPct = Math.max(4, Math.min(100 - leftPct, (line.width / unscaledViewport.width) * 100));
               const topPct = Math.max(
                 0,
                 Math.min(98, ((unscaledViewport.height - line.pdfY - line.height) / unscaledViewport.height) * 100)
               );
               const heightPct = Math.max(
-                1.8,
-                Math.min(12, ((line.height * 1.35) / unscaledViewport.height) * 100)
+                0.8,
+                Math.min(12, ((line.height * 1.05) / unscaledViewport.height) * 100)
               );
               const yRatio = Math.max(
                 0,
                 Math.min(1, (unscaledViewport.height - line.pdfY) / unscaledViewport.height)
               );
               const globalRatio = (i + yRatio) / Math.max(1, pages.length);
-              const normKey = line.text.replace(/[\u00A0\s]+/g, ' ').replace(/^[•·\-–—]\s*/, '').trim().toLowerCase();
+              const normKey = line.text
+                .normalize('NFC')
+                .replace(/[\u00A0\s]+/g, ' ')
+                .replace(/^(?:[•·\-–—]|\d+\.)\s*/, '')
+                .trim()
+                .toLowerCase();
               const occurrenceIndex = lineOccurrenceCounts.get(normKey) ?? 0;
               lineOccurrenceCounts.set(normKey, occurrenceIndex + 1);
 
-              const btn = document.createElement('button');
-              btn.type = 'button';
-              btn.setAttribute('data-pdf-line', line.text);
-              btn.setAttribute('aria-label', `Locate "${line.text}" in editor`);
-              btn.className =
-                'absolute left-0 right-0 bg-transparent hover:bg-[#9E4857]/12 focus:bg-[#9E4857]/18 cursor-pointer border-0 p-0 text-left opacity-0 hover:opacity-100 focus:opacity-100 transition-opacity';
-              btn.style.top = `${topPct}%`;
-              btn.style.height = `${heightPct}%`;
-              btn.onclick = () => {
-                onLocateLineRef.current?.({
-                  text: line.text,
-                  pageIndex: i,
-                  yRatio,
-                  globalRatio,
-                  occurrenceIndex,
-                });
-              };
-              textLayer.appendChild(btn);
+              const span = document.createElement('span');
+              span.setAttribute('data-pdf-line', line.text);
+              span.setAttribute('data-occurrence-index', String(occurrenceIndex));
+              span.setAttribute('data-global-ratio', globalRatio.toFixed(4));
+              span.textContent = line.text + '\n';
+              span.style.position = 'absolute';
+              span.style.left = `${leftPct}%`;
+              span.style.top = `${topPct}%`;
+              span.style.width = `${widthPct}%`;
+              span.style.height = `${heightPct}%`;
+              span.style.fontSize = `${Math.max(8, Math.round(line.height * 0.9))}px`;
+              span.style.lineHeight = '1';
+              span.style.color = 'transparent';
+              span.style.userSelect = 'text';
+              span.style.webkitUserSelect = 'text';
+              span.style.whiteSpace = 'pre';
+              span.style.cursor = 'text';
+              textLayer.appendChild(span);
             }
             pageCard.appendChild(textLayer);
-          }
+          };
 
           newCards.push(pageCard);
 
           if (i === 0) {
-            // Always render page 1 before swapping so the visible image never blanks
+            // Always render page 1 + text layer before swapping so the visible image never blanks
             const ctx = canvas.getContext('2d');
             if (ctx) {
               await (pageObj.render as any)({ canvasContext: ctx, viewport, canvas }).promise;
             }
+            buildTextLayerForPage();
           } else {
-            lazyQueue.push({ pageObj, canvas, viewport });
+            lazyQueue.push({ pageObj, canvas, viewport, buildTextLayer: buildTextLayerForPage } as any);
           }
         }
 
@@ -290,6 +336,7 @@ export function LivePdfPreview({
           c.height = 0;
         });
         container.replaceChildren(...newCards);
+        setRenderTick((t) => t + 1);
 
         if (prevPdfDocRef.current && prevPdfDocRef.current !== pdfDoc) {
           try {
@@ -305,7 +352,7 @@ export function LivePdfPreview({
         // Render remaining pages lazily when visible (with immediate fallback if IntersectionObserver unavailable)
         if (lazyQueue.length > 0) {
           const renderedPages = new Set<HTMLCanvasElement>();
-          const renderLazyItem = async (item: { pageObj: any; canvas: HTMLCanvasElement; viewport: any }) => {
+          const renderLazyItem = async (item: { pageObj: any; canvas: HTMLCanvasElement; viewport: any; buildTextLayer?: () => void }) => {
             if (renderedPages.has(item.canvas) || isCancelled || renderVersionRef.current !== currentVersion) return;
             renderedPages.add(item.canvas);
             const ctx = item.canvas.getContext('2d');
@@ -316,6 +363,7 @@ export function LivePdfPreview({
                   viewport: item.viewport,
                   canvas: item.canvas,
                 }).promise;
+                item.buildTextLayer?.();
               } catch {}
             }
           };
@@ -402,6 +450,142 @@ export function LivePdfPreview({
     const a4WidthPt = 595.28;
     const targetScale = Math.max(0.6, Math.min(1.5, Number((availableWidth / a4WidthPt).toFixed(2))));
     setScale(targetScale);
+  };
+
+  // Draw decorative 2px outline or translucent selection highlight on matching spans
+  useEffect(() => {
+    const container = canvasContainerRef.current;
+    if (!container) return;
+    container
+      .querySelectorAll('[data-page-match-outline="true"], [data-page-selection-highlight="true"]')
+      .forEach((el) => el.remove());
+
+    if (!activePageHighlight) return;
+    const normTarget = activePageHighlight.lineText
+      .normalize('NFC')
+      .replace(/[\u00A0\s]+/g, ' ')
+      .replace(/^(?:[•·\-–—]|\d+\.)\s*/, '')
+      .trim()
+      .toLowerCase();
+    const spans = Array.from(container.querySelectorAll<HTMLElement>('[data-pdf-line]'));
+    const matching = spans.filter((sp) => {
+      const txt = (sp.getAttribute('data-pdf-line') || '')
+        .normalize('NFC')
+        .replace(/[\u00A0\s]+/g, ' ')
+        .replace(/^(?:[•·\-–—]|\d+\.)\s*/, '')
+        .trim()
+        .toLowerCase();
+      return txt.includes(normTarget.slice(0, 18)) || normTarget.includes(txt);
+    });
+    const chosen =
+      matching[Math.min(activePageHighlight.occurrenceIndex, Math.max(0, matching.length - 1))] ||
+      matching[0];
+    if (!chosen || !chosen.parentElement) return;
+
+    const overlay = document.createElement('div');
+    overlay.setAttribute('aria-hidden', 'true');
+    overlay.style.position = 'absolute';
+    overlay.style.pointerEvents = 'none';
+    overlay.style.left = chosen.style.left;
+    overlay.style.top = chosen.style.top;
+    overlay.style.width = chosen.style.width;
+    overlay.style.height = chosen.style.height;
+    overlay.style.borderRadius = '2px';
+
+    if (activePageHighlight.kind === 'outline') {
+      overlay.setAttribute('data-page-match-outline', 'true');
+      overlay.style.outline = '2px solid #9E4857';
+      overlay.style.outlineOffset = '2px';
+    } else {
+      overlay.setAttribute('data-page-selection-highlight', 'true');
+      overlay.style.backgroundColor = 'rgba(158, 72, 87, 0.22)';
+    }
+    chosen.parentElement.appendChild(overlay);
+  }, [activePageHighlight, hasRenderedOnce, numPages, renderTick]);
+
+  const handlePreviewMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    dragStartSpanRef.current =
+      (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-pdf-line]') || null;
+  };
+
+  const handlePreviewMouseUp = (e: React.MouseEvent<HTMLDivElement>) => {
+    const container = canvasContainerRef.current;
+    if (!container) return;
+    const sel = window.getSelection();
+    const targetSpan = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-pdf-line]') || null;
+    const downSpan = dragStartSpanRef.current;
+    dragStartSpanRef.current = null;
+
+    const getSpan = (node: Node | null): HTMLElement | null => {
+      const el = node instanceof HTMLElement ? node : node?.parentElement || null;
+      return el?.closest<HTMLElement>('[data-pdf-line]') || null;
+    };
+
+    const aSpan = (sel && sel.rangeCount > 0 ? getSpan(sel.anchorNode) : null) || downSpan || targetSpan;
+    const fSpan = (sel && sel.rangeCount > 0 ? getSpan(sel.focusNode) : null) || targetSpan || aSpan;
+    if (!aSpan || !container.contains(aSpan)) return;
+
+    const spansInOrder =
+      fSpan && (aSpan.compareDocumentPosition(fSpan) & Node.DOCUMENT_POSITION_PRECEDING)
+        ? [fSpan, aSpan]
+        : [aSpan, fSpan || aSpan];
+
+    const startSpan = spansInOrder[0];
+    const endSpan = spansInOrder[1];
+    const startLineText = startSpan.getAttribute('data-pdf-line') || '';
+    const endLineText = endSpan.getAttribute('data-pdf-line') || startLineText;
+    const startOccurrenceIndex = Number(startSpan.getAttribute('data-occurrence-index') || '0');
+    const endOccurrenceIndex = Number(endSpan.getAttribute('data-occurrence-index') || '0');
+    const startGlobalRatio = Number(startSpan.getAttribute('data-global-ratio') || '0');
+    const endGlobalRatio = Number(endSpan.getAttribute('data-global-ratio') || '0');
+    const rawSel = sel ? sel.toString() : '';
+    const crossSpanDrag = Boolean(downSpan && targetSpan && downSpan !== targetSpan);
+    const selectedText = rawSel.trim() ? rawSel : crossSpanDrag ? `${startLineText}\n${endLineText}` : '';
+
+    if (!selectedText.trim() || (!crossSpanDrag && (!sel || sel.rangeCount === 0 || sel.isCollapsed))) {
+      const caretOffsetInLine = sel?.anchorOffset || 0;
+      if (onPageSelectRef.current) {
+        onPageSelectRef.current({
+          selectedText: '',
+          startLineText,
+          endLineText: startLineText,
+          startOccurrenceIndex,
+          endOccurrenceIndex: startOccurrenceIndex,
+          startGlobalRatio,
+          endGlobalRatio: startGlobalRatio,
+          caretOffsetInLine,
+          anchor: null,
+        });
+      } else {
+        onLocateLineRef.current?.({
+          text: startLineText,
+          pageIndex: 0,
+          yRatio: startGlobalRatio,
+          globalRatio: startGlobalRatio,
+          occurrenceIndex: startOccurrenceIndex,
+        });
+      }
+      return;
+    }
+
+    const rect =
+      sel && sel.rangeCount > 0
+        ? sel.getRangeAt(0).getBoundingClientRect()
+        : (targetSpan || startSpan).getBoundingClientRect();
+    onPageSelectRef.current?.({
+      selectedText,
+      startLineText,
+      endLineText,
+      startOccurrenceIndex,
+      endOccurrenceIndex,
+      startGlobalRatio,
+      endGlobalRatio,
+      caretOffsetInLine: 0,
+      anchor: {
+        top: rect.top - 8,
+        left: rect.left + rect.width / 2,
+      },
+    });
   };
 
   return (
@@ -511,6 +695,8 @@ export function LivePdfPreview({
         <div
           ref={canvasContainerRef}
           id="pdf-preview-canvas-container"
+          onMouseDown={handlePreviewMouseDown}
+          onMouseUp={handlePreviewMouseUp}
           className={`w-full max-w-[620px] transition-all ${!hasRenderedOnce ? 'hidden' : 'block'}`}
         />
       </div>

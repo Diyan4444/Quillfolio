@@ -149,7 +149,7 @@ test.describe.serial('Phase 8E-1 Editor Layout, Rail, Page Settings & Preview', 
     await page.waitForTimeout(100);
     const scrolledBox = await previewContainer.boundingBox();
     expect(scrolledBox).not.toBeNull();
-    expect(scrolledBox!.y).toBeLessThan(180);
+    expect(Math.abs(scrolledBox!.y - initialBox!.y)).toBeLessThan(20);
     await page.evaluate(() => window.scrollTo(0, 0));
 
     await page.locator('#preview-fit-width-btn').click();

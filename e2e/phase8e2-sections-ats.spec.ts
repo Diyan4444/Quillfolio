@@ -136,7 +136,8 @@ test.describe.serial('Phase 8E-2 Section Headers, Reordering, Empty States & ATS
     });
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/editor/${createdDocId}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`/editor/${createdDocId}`, { waitUntil: 'load' });
+    await page.waitForSelector('#rt-bold', { timeout: 15000 });
     await expect(page.locator('#pdf-preview-canvas-container canvas').first()).toBeVisible({ timeout: 20000 });
 
     const expSec = page.locator('[data-section-type="experience"]');
@@ -148,7 +149,8 @@ test.describe.serial('Phase 8E-2 Section Headers, Reordering, Empty States & ATS
     if (!supabaseUrl || supabaseUrl.includes('placeholder') || !createdDocId) test.skip();
     await addSessionCookies(context);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/editor/${createdDocId}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`/editor/${createdDocId}`, { waitUntil: 'load' });
+    await page.waitForSelector('#rt-bold', { timeout: 15000 });
     await expect(page.locator('#pdf-preview-canvas-container canvas').first()).toBeVisible({ timeout: 20000 });
 
     const expSec = page.locator('[data-section-type="experience"]');
@@ -163,7 +165,8 @@ test.describe.serial('Phase 8E-2 Section Headers, Reordering, Empty States & ATS
     if (!supabaseUrl || supabaseUrl.includes('placeholder') || !createdDocId) test.skip();
     await addSessionCookies(context);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/editor/${createdDocId}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`/editor/${createdDocId}`, { waitUntil: 'load' });
+    await page.waitForSelector('#rt-bold', { timeout: 15000 });
 
     const expSec = page.locator('[data-section-type="experience"]');
     const expId = await expSec.getAttribute('id');
@@ -180,7 +183,8 @@ test.describe.serial('Phase 8E-2 Section Headers, Reordering, Empty States & ATS
     if (!supabaseUrl || supabaseUrl.includes('placeholder') || !createdDocId) test.skip();
     await addSessionCookies(context);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/editor/${createdDocId}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`/editor/${createdDocId}`, { waitUntil: 'load' });
+    await page.waitForSelector('#rt-bold', { timeout: 15000 });
     await expect(page.locator('#pdf-preview-canvas-container canvas').first()).toBeVisible({ timeout: 20000 });
 
     const initialOrder = await page.locator('[data-section-type]').evaluateAll((els) =>
@@ -237,7 +241,8 @@ test.describe.serial('Phase 8E-2 Section Headers, Reordering, Empty States & ATS
     if (!supabaseUrl || supabaseUrl.includes('placeholder') || !createdDocId) test.skip();
     await addSessionCookies(context);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/editor/${createdDocId}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`/editor/${createdDocId}`, { waitUntil: 'load' });
+    await page.waitForSelector('#rt-bold', { timeout: 15000 });
 
     const projEmpty = page.locator('[data-testid="empty-state-projects"]');
     await projEmpty.scrollIntoViewIfNeeded();
@@ -269,7 +274,8 @@ test.describe.serial('Phase 8E-2 Section Headers, Reordering, Empty States & ATS
     if (!supabaseUrl || supabaseUrl.includes('placeholder') || !createdDocId) test.skip();
     await addSessionCookies(context);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`/editor/${createdDocId}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`/editor/${createdDocId}`, { waitUntil: 'load' });
+    await page.waitForSelector('#rt-bold', { timeout: 15000 });
 
     await page.locator('#right-tab-ats').click();
     const atsPanel = page.locator('#ats-readiness-panel');

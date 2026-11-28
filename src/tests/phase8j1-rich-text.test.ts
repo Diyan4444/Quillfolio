@@ -158,6 +158,7 @@ describe('Phase 8J-1: Restricted Inline Markup Engine & Validation', () => {
     for (const tpl of ['ats_single_column', 'modern_professional', 'academic_cv'] as const) {
       plainFixture.meta.templateId = tpl;
       richFixture.meta.templateId = tpl;
+      richFixture.meta.layoutSettings = { ...(richFixture.meta.layoutSettings || {}), richText: true };
 
       const toBuf = async (doc: typeof plainFixture) => {
         const s = await pdf(

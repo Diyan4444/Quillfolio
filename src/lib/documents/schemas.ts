@@ -47,6 +47,7 @@ export const LayoutSettingsSchema = z
       .optional(),
     underlineLinks: z.boolean().optional(),
     pageNumbers: z.boolean().optional(),
+    richText: z.boolean().optional(),
   })
   .strict()
   .refine(

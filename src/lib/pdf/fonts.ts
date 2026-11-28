@@ -13,28 +13,28 @@ const FONT_DEFINITIONS: Record<
   Record<NotoFontStyleKey, { file: string; fontWeight: 'normal' | 'bold'; fontStyle: 'normal' | 'italic' }>
 > = {
   'Noto Sans': {
-    regular: { file: 'NotoSans-Regular.woff', fontWeight: 'normal', fontStyle: 'normal' },
-    bold: { file: 'NotoSans-Bold.woff', fontWeight: 'bold', fontStyle: 'normal' },
-    italic: { file: 'NotoSans-Italic.woff', fontWeight: 'normal', fontStyle: 'italic' },
-    boldItalic: { file: 'NotoSans-BoldItalic.woff', fontWeight: 'bold', fontStyle: 'italic' },
+    regular: { file: 'NotoSans-Regular.ttf', fontWeight: 'normal', fontStyle: 'normal' },
+    bold: { file: 'NotoSans-Bold.ttf', fontWeight: 'bold', fontStyle: 'normal' },
+    italic: { file: 'NotoSans-Italic.ttf', fontWeight: 'normal', fontStyle: 'italic' },
+    boldItalic: { file: 'NotoSans-BoldItalic.ttf', fontWeight: 'bold', fontStyle: 'italic' },
   },
   'Noto Serif': {
-    regular: { file: 'NotoSerif-Regular.woff', fontWeight: 'normal', fontStyle: 'normal' },
-    bold: { file: 'NotoSerif-Bold.woff', fontWeight: 'bold', fontStyle: 'normal' },
-    italic: { file: 'NotoSerif-Italic.woff', fontWeight: 'normal', fontStyle: 'italic' },
-    boldItalic: { file: 'NotoSerif-BoldItalic.woff', fontWeight: 'bold', fontStyle: 'italic' },
+    regular: { file: 'NotoSerif-Regular.ttf', fontWeight: 'normal', fontStyle: 'normal' },
+    bold: { file: 'NotoSerif-Bold.ttf', fontWeight: 'bold', fontStyle: 'normal' },
+    italic: { file: 'NotoSerif-Italic.ttf', fontWeight: 'normal', fontStyle: 'italic' },
+    boldItalic: { file: 'NotoSerif-BoldItalic.ttf', fontWeight: 'bold', fontStyle: 'italic' },
   },
   Lora: {
-    regular: { file: 'Lora-Regular.woff', fontWeight: 'normal', fontStyle: 'normal' },
-    bold: { file: 'Lora-Bold.woff', fontWeight: 'bold', fontStyle: 'normal' },
-    italic: { file: 'Lora-Italic.woff', fontWeight: 'normal', fontStyle: 'italic' },
-    boldItalic: { file: 'Lora-BoldItalic.woff', fontWeight: 'bold', fontStyle: 'italic' },
+    regular: { file: 'Lora-Regular.ttf', fontWeight: 'normal', fontStyle: 'normal' },
+    bold: { file: 'Lora-Bold.ttf', fontWeight: 'bold', fontStyle: 'normal' },
+    italic: { file: 'Lora-Italic.ttf', fontWeight: 'normal', fontStyle: 'italic' },
+    boldItalic: { file: 'Lora-BoldItalic.ttf', fontWeight: 'bold', fontStyle: 'italic' },
   },
   'Source Sans 3': {
-    regular: { file: 'SourceSans3-Regular.woff', fontWeight: 'normal', fontStyle: 'normal' },
-    bold: { file: 'SourceSans3-Bold.woff', fontWeight: 'bold', fontStyle: 'normal' },
-    italic: { file: 'SourceSans3-Italic.woff', fontWeight: 'normal', fontStyle: 'italic' },
-    boldItalic: { file: 'SourceSans3-BoldItalic.woff', fontWeight: 'bold', fontStyle: 'italic' },
+    regular: { file: 'SourceSans3-Regular.ttf', fontWeight: 'normal', fontStyle: 'normal' },
+    bold: { file: 'SourceSans3-Bold.ttf', fontWeight: 'bold', fontStyle: 'normal' },
+    italic: { file: 'SourceSans3-Italic.ttf', fontWeight: 'normal', fontStyle: 'italic' },
+    boldItalic: { file: 'SourceSans3-BoldItalic.ttf', fontWeight: 'bold', fontStyle: 'italic' },
   },
 };
 

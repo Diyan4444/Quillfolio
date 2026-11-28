@@ -327,16 +327,35 @@ export function RichTextField({
     };
   }, [supportsLists]);
 
+  const restoreSelectionForCommand = useCallback(
+    (explicitRange?: Range | null) => {
+      const el = editorRef.current;
+      if (!el) return;
+      const sel = window.getSelection();
+      const wasInside = Boolean(
+        sel && sel.rangeCount > 0 && el.contains(sel.getRangeAt(0).commonAncestorContainer)
+      );
+      el.focus({ preventScroll: true });
+      if (!sel) return;
+      const candidate = explicitRange || (!wasInside ? ctx?.savedRangeRef.current : null);
+      if (candidate && el.contains(candidate.commonAncestorContainer)) {
+        sel.removeAllRanges();
+        sel.addRange(candidate);
+      }
+    },
+    [ctx]
+  );
+
   const toggleMark = useCallback(
     (mark: 'bold' | 'italic' | 'underline') => {
       const el = editorRef.current;
       if (!el) return;
-      el.focus();
+      restoreSelectionForCommand();
       document.execCommand(mark, false);
       emitFromDom();
       ctx?.refreshToolbarState();
     },
-    [ctx, emitFromDom]
+    [ctx, emitFromDom, restoreSelectionForCommand]
   );
 
   const toggleList = useCallback(
@@ -344,7 +363,7 @@ export function RichTextField({
       if (!supportsLists) return;
       const el = editorRef.current;
       if (!el) return;
-      el.focus();
+      restoreSelectionForCommand();
       document.execCommand(listType === 'bullet' ? 'insertUnorderedList' : 'insertOrderedList', false);
       // Ensure list styling class on created ul/ol
       el.querySelectorAll('ul').forEach((u) => {
@@ -356,7 +375,7 @@ export function RichTextField({
       emitFromDom();
       ctx?.refreshToolbarState();
     },
-    [ctx, emitFromDom, supportsLists]
+    [ctx, emitFromDom, restoreSelectionForCommand, supportsLists]
   );
 
   const setAlign = useCallback(
@@ -412,7 +431,7 @@ export function RichTextField({
       emitFromDom();
       ctx?.refreshToolbarState();
     },
-    [ctx, emitFromDom]
+    [ctx, emitFromDom, restoreSelectionForCommand]
   );
 
   const removeLink = useCallback(
@@ -429,21 +448,16 @@ export function RichTextField({
       emitFromDom();
       ctx?.refreshToolbarState();
     },
-    [ctx, emitFromDom]
+    [ctx, emitFromDom, restoreSelectionForCommand]
   );
 
   const applySpanMark = useCallback(
     (attr: 'data-rt-font' | 'data-rt-size' | 'data-rt-color', val: string | null, savedRange?: Range | null) => {
       const el = editorRef.current;
       if (!el) return;
-      el.focus();
+      restoreSelectionForCommand(savedRange);
       const sel = window.getSelection();
-      if (!sel) return;
-      if (savedRange) {
-        sel.removeAllRanges();
-        sel.addRange(savedRange);
-      }
-      if (sel.rangeCount === 0) return;
+      if (!sel || sel.rangeCount === 0) return;
 
       if (sel.isCollapsed) {
         const range = document.createRange();
@@ -482,7 +496,7 @@ export function RichTextField({
       emitFromDom();
       ctx?.refreshToolbarState();
     },
-    [ctx, emitFromDom]
+    [ctx, emitFromDom, restoreSelectionForCommand]
   );
 
   const setFontFamily = useCallback(
@@ -502,7 +516,7 @@ export function RichTextField({
   const clearFormatting = useCallback(() => {
     const el = editorRef.current;
     if (!el) return;
-    el.focus();
+    restoreSelectionForCommand();
     const sel = window.getSelection();
     if (sel && sel.isCollapsed) {
       const range = document.createRange();
@@ -533,6 +547,56 @@ export function RichTextField({
     return sel.getRangeAt(0).cloneRange();
   }, []);
 
+  const setVisibleRange = useCallback(
+    (start: number, end: number, focusField = false): Range | null => {
+      const el = editorRef.current;
+      if (!el) return null;
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let node: Node | null = walker.nextNode();
+      let pos = 0;
+      let startNode: Node | null = null;
+      let startOff = 0;
+      let endNode: Node | null = null;
+      let endOff = 0;
+
+      while (node) {
+        const len = (node.textContent || '').length;
+        if (!startNode && pos + len >= start) {
+          startNode = node;
+          startOff = Math.max(0, start - pos);
+        }
+        if (startNode && pos + len >= end) {
+          endNode = node;
+          endOff = Math.max(0, end - pos);
+          break;
+        }
+        pos += len;
+        node = walker.nextNode();
+      }
+
+      const range = document.createRange();
+      if (startNode && endNode) {
+        range.setStart(startNode, startOff);
+        range.setEnd(endNode, endOff);
+      } else {
+        range.selectNodeContents(el);
+        range.collapse(start === end);
+      }
+
+      ctx?.setSavedRange(range);
+      if (focusField) {
+        el.focus({ preventScroll: true });
+        const sel = window.getSelection();
+        if (sel) {
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+      }
+      return range;
+    },
+    [ctx]
+  );
+
   useEffect(() => {
     handleRef.current = {
       getState,
@@ -546,9 +610,32 @@ export function RichTextField({
       removeLink,
       clearFormatting,
       saveSelection,
-      focus: () => editorRef.current?.focus(),
+      setVisibleRange,
+      focus: (preventScroll = false) => editorRef.current?.focus({ preventScroll }),
     };
-  }, [applyLink, clearFormatting, getState, removeLink, saveSelection, setAlign, setColor, setFontFamily, setFontSize, toggleList, toggleMark]);
+  }, [applyLink, clearFormatting, getState, removeLink, saveSelection, setAlign, setColor, setFontFamily, setFontSize, setVisibleRange, toggleList, toggleMark]);
+
+  useEffect(() => {
+    const el = editorRef.current;
+    if (!el || !ctx) return;
+    const proxy: RichTextFieldHandle = {
+      getState: () => handleRef.current!.getState(),
+      toggleMark: (m) => handleRef.current!.toggleMark(m),
+      toggleList: (l) => handleRef.current!.toggleList(l),
+      setAlign: (a) => handleRef.current!.setAlign(a),
+      setFontFamily: (f, r) => handleRef.current!.setFontFamily(f, r),
+      setFontSize: (s, r) => handleRef.current!.setFontSize(s, r),
+      setColor: (c, r) => handleRef.current!.setColor(c, r),
+      applyLink: (u, r) => handleRef.current!.applyLink(u, r),
+      removeLink: (r) => handleRef.current!.removeLink(r),
+      clearFormatting: () => handleRef.current!.clearFormatting(),
+      saveSelection: () => handleRef.current!.saveSelection(),
+      setVisibleRange: (s, e, f) => handleRef.current!.setVisibleRange(s, e, f),
+      focus: (p) => handleRef.current!.focus(p),
+    };
+    ctx.registerFieldElement(el, proxy);
+    return () => ctx.unregisterFieldElement(el);
+  }, [ctx]);
 
   // Listen to selectionchange while this field is focused
   useEffect(() => {

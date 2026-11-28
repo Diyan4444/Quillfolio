@@ -139,7 +139,7 @@ export function ModernProfessionalTemplate({ meta, sections }: TemplateProps) {
   const authorName = rawAuthor || undefined;
   const docSubject = (meta as any).target_role || (meta as any).targetRole || (meta.type === 'cv' ? 'Curriculum Vitae' : 'Professional Resume');
   const layout = resolvePdfLayout('modern_professional', meta.layoutSettings ?? (meta as any).layout_settings);
-  registerNotoFonts(layout.fontFamily, ['regular', 'bold']);
+  registerNotoFonts(layout.fontFamily, ['regular', 'bold', 'italic']);
   const s = layout.fontScale;
 
   return (

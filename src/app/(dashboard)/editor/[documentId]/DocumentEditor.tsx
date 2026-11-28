@@ -29,6 +29,10 @@ const RichTextProvider = dynamic(
   () => import('@/components/editor/rich-text/RichTextContext').then((m) => m.RichTextProvider),
   { ssr: false }
 );
+const RichTextBridge = dynamic(
+  () => import('@/components/editor/rich-text/RichTextContext').then((m) => m.RichTextBridge),
+  { ssr: false }
+);
 const RichTextToolbar = dynamic(
   () => import('@/components/editor/rich-text/RichTextToolbar').then((m) => m.RichTextToolbar),
   { ssr: false }
@@ -37,18 +41,26 @@ const RichTextField = dynamic(
   () => import('@/components/editor/rich-text/RichTextField').then((m) => m.RichTextField),
   { ssr: false }
 );
+const FloatingPageToolbar = dynamic(
+  () => import('@/components/editor/rich-text/FloatingPageToolbar').then((m) => m.FloatingPageToolbar),
+  { ssr: false }
+);
 import { resolvePdfLayout, getTemplateLayoutDefaults } from '@/lib/pdf/layout-settings';
 import { runAtsReadinessChecks } from '@/lib/ats/checker';
 import { AtsReadinessPanel } from '@/components/editor/AtsReadinessPanel';
 import { AtsReadinessReport } from '@/lib/ats/types';
 import { isDocumentContentEqual } from '@/lib/utils/deep-equal';
 import { FIELD_LIMITS } from '@/lib/validation/field-limits';
+import { escapeLegacyRichTextSections } from '@/lib/rich-text/compat';
 import {
   buildDocumentFieldIndex,
   locatePreviewLine,
   normalizeLineForMatch,
+  resolvePageSelection,
   type PreviewLineTarget,
 } from '@/lib/editor/locate-line';
+import type { ActivePageHighlight, PageSelectPayload } from '@/components/editor/LivePdfPreview';
+import type { FloatingToolbarAnchor } from '@/components/editor/rich-text/FloatingPageToolbar';
 import {
   DndContext,
   closestCenter,
@@ -151,8 +163,13 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
   const router = useRouter();
 
   // Document state
-  const [meta, setMeta] = useState<DocumentMeta>(normalizeMeta(initialDocument.meta));
-  const [sections, setSections] = useState<DocumentSection[]>(normalizeSections(initialDocument.sections));
+  const [meta, setMeta] = useState<DocumentMeta>(() => normalizeMeta(initialDocument.meta));
+  const [sections, setSections] = useState<DocumentSection[]>(() =>
+    escapeLegacyRichTextSections(
+      normalizeSections(initialDocument.sections),
+      normalizeMeta(initialDocument.meta)
+    ).sections
+  );
   const [editorRevision, setEditorRevision] = useState<number>(0);
 
   // Mutable refs to track latest editor state across async network boundaries
@@ -528,7 +545,7 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
               accentColor: sentMeta.accentColor,
               targetRole: sentMeta.targetRole,
               status: sentMeta.status || 'draft',
-              layoutSettings: sentMeta.layoutSettings,
+              layoutSettings: { ...(sentMeta.layoutSettings || {}), richText: true },
             },
             sections: sentSections.map((s, idx) => {
               let contentPayload: SectionContent = s.content;
@@ -682,7 +699,12 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
         // CRITICAL FOR AUTOSAVE RACE:
         // Update lastSavedSnapshot to EXACTLY the content that was sent in this request
         lastSavedSnapshotRef.current = {
-          meta: { ...sentMeta, version: newVersion, updatedAt },
+          meta: {
+            ...sentMeta,
+            version: newVersion,
+            updatedAt,
+            layoutSettings: { ...(sentMeta.layoutSettings || {}), richText: true },
+          },
           sections: JSON.parse(JSON.stringify(sentSections)),
         };
 
@@ -692,11 +714,18 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
           version: newVersion,
           updatedAt,
         }));
+        const savedLayoutSettings = { ...(sentMeta.layoutSettings || {}), richText: true };
         metaRef.current = {
           ...metaRef.current,
           version: newVersion,
           updatedAt,
+          layoutSettings: { ...(metaRef.current.layoutSettings || {}), richText: true },
         };
+        setMeta((prev) =>
+          prev.layoutSettings?.richText
+            ? prev
+            : { ...prev, layoutSettings: savedLayoutSettings }
+        );
 
         // Check whether current editor content equals the saved snapshot
         const isCurrentEqual = isDocumentContentEqual(
@@ -1228,6 +1257,190 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
     [mobileTab]
   );
 
+  const [isDesktopPreviewLayout, setIsDesktopPreviewLayout] = useState<boolean>(true);
+  const [activePageHighlight, setActivePageHighlight] = useState<ActivePageHighlight | null>(null);
+  const [floatingAnchor, setFloatingAnchor] = useState<FloatingToolbarAnchor | null>(null);
+  const richTextApiRef = useRef<any>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const update = () => setIsDesktopPreviewLayout(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+
+  const clearPageSelection = useCallback(() => {
+    setFloatingAnchor(null);
+    setActivePageHighlight(null);
+    try {
+      window.getSelection()?.removeAllRanges();
+      if (document.activeElement instanceof HTMLElement && document.activeElement.isContentEditable) {
+        document.activeElement.blur();
+      }
+    } catch {}
+    richTextApiRef.current?.clearActiveTarget?.();
+  }, []);
+
+  useEffect(() => {
+    if (!floatingAnchor && !activePageHighlight) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        clearPageSelection();
+        return;
+      }
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod || !floatingAnchor) return;
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (activeEl?.isContentEditable) return;
+      const k = e.key.toLowerCase();
+      const handle = richTextApiRef.current?.activeHandleRef?.current;
+      if (!handle) return;
+      if (k === 'b') {
+        e.preventDefault();
+        handle.toggleMark('bold');
+      } else if (k === 'i') {
+        e.preventDefault();
+        handle.toggleMark('italic');
+      } else if (k === 'u') {
+        e.preventDefault();
+        handle.toggleMark('underline');
+      } else if (k === 'k') {
+        e.preventDefault();
+        richTextApiRef.current?.setLinkPopoverOpen?.(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activePageHighlight, clearPageSelection, floatingAnchor]);
+
+  const handlePageSelect = useCallback(
+    (payload: PageSelectPayload) => {
+      const entries = buildDocumentFieldIndex(sections);
+      const res = resolvePageSelection({
+        selectedText: payload.selectedText,
+        startLineText: payload.startLineText,
+        endLineText: payload.endLineText,
+        startOccurrenceIndex: payload.startOccurrenceIndex,
+        endOccurrenceIndex: payload.endOccurrenceIndex,
+        startGlobalRatio: payload.startGlobalRatio,
+        endGlobalRatio: payload.endGlobalRatio,
+        caretOffsetInLine: payload.caretOffsetInLine,
+        entries,
+      });
+
+      if (res.kind === 'cross_field') {
+        setFloatingAnchor(null);
+        setActivePageHighlight(null);
+        setImportToast({ message: 'Select text inside one paragraph' });
+        return;
+      }
+
+      if (res.kind === 'not_found') {
+        setFloatingAnchor(null);
+        setActivePageHighlight(null);
+        if (!payload.selectedText.trim()) {
+          setImportToast({ message: "Couldn't find that line" });
+        }
+        return;
+      }
+
+      const findTargetEditable = (): HTMLElement | null => {
+        const secEl = document.getElementById(res.entry.sectionId);
+        if (!secEl) return null;
+        const body = document.getElementById(`section-body-${res.entry.sectionId}`) || secEl;
+        const editables = Array.from(
+          body.querySelectorAll<HTMLElement>(
+            'input:not([disabled]), textarea:not([disabled]), [contenteditable="true"]'
+          )
+        );
+        if (editables.length === 0) return null;
+        const normTarget = res.entry.normText;
+        const matchingFields = editables.filter((el) => {
+          const raw =
+            el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
+              ? el.value
+              : el.textContent || '';
+          const normField = normalizeLineForMatch(raw);
+          if (!normField || normField.length < 2) return false;
+          return normField === normTarget || normField.includes(normTarget) || normTarget.includes(normField);
+        });
+        return (
+          matchingFields[Math.min(res.entry.occurrenceInSection, Math.max(0, matchingFields.length - 1))] ||
+          editables[0]
+        );
+      };
+
+      if (res.kind === 'caret') {
+        setFloatingAnchor(null);
+        setActivePageHighlight({
+          lineText: payload.startLineText,
+          occurrenceIndex: payload.startOccurrenceIndex,
+          kind: 'outline',
+        });
+        setActiveRailTab('content');
+        if (mobileTab !== 'edit') setMobileTab('edit');
+        setCollapsedSections((prev) => ({ ...prev, [res.entry.sectionId]: false }));
+
+        setTimeout(() => {
+          const chosen = findTargetEditable();
+          if (!chosen) return;
+          chosen.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          chosen.focus();
+          if (chosen instanceof HTMLInputElement || chosen instanceof HTMLTextAreaElement) {
+            const pos = Math.min(res.offset, chosen.value.length);
+            try {
+              chosen.setSelectionRange(pos, pos);
+            } catch {}
+          } else if (chosen.isContentEditable) {
+            const fullFieldText = (chosen.textContent || '').normalize('NFC');
+            const entryOff = Math.max(0, fullFieldText.indexOf(res.entry.text.normalize('NFC')));
+            richTextApiRef.current?.activateFieldElement?.(
+              chosen,
+              entryOff + res.offset,
+              entryOff + res.offset,
+              true
+            );
+          }
+        }, 100);
+        return;
+      }
+
+      // Range selection on page
+      setCollapsedSections((prev) => ({ ...prev, [res.entry.sectionId]: false }));
+      setTimeout(() => {
+        const chosen = findTargetEditable();
+        if (!chosen) return;
+        if (chosen.isContentEditable) {
+          const fullFieldText = (chosen.textContent || '').normalize('NFC');
+          const entryOff = Math.max(0, fullFieldText.indexOf(res.entry.text.normalize('NFC')));
+          richTextApiRef.current?.activateFieldElement?.(
+            chosen,
+            entryOff + res.start,
+            entryOff + res.end,
+            false
+          );
+        } else if (chosen instanceof HTMLInputElement || chosen instanceof HTMLTextAreaElement) {
+          chosen.focus({ preventScroll: true });
+          try {
+            chosen.setSelectionRange(res.start, res.end);
+          } catch {}
+        }
+        setActivePageHighlight({
+          lineText: payload.startLineText,
+          occurrenceIndex: payload.startOccurrenceIndex,
+          kind: 'selection',
+        });
+        if (isDesktopPreviewLayout && payload.anchor) {
+          setFloatingAnchor(payload.anchor);
+        }
+      }, 40);
+    },
+    [isDesktopPreviewLayout, mobileTab, sections]
+  );
+
   const handleLocatePreviewLine = useCallback(
     (target: PreviewLineTarget) => {
       const entries = buildDocumentFieldIndex(sections);
@@ -1264,6 +1477,7 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
               ? el.value
               : el.textContent || '';
           const normField = normalizeLineForMatch(raw);
+          if (!normField || normField.length < 2) return false;
           return normField === normTarget || normField.includes(normTarget) || normTarget.includes(normField);
         });
 
@@ -1760,6 +1974,14 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
       </header>
 
       {/* Main Split Body */}
+      <RichTextProvider
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+        canUndo={canUndo}
+        canRedo={canRedo}
+      >
+      <RichTextBridge apiRef={richTextApiRef} />
+      <FloatingPageToolbar anchor={floatingAnchor} onDismiss={clearPageSelection} />
       <main className="flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-5 py-4 flex flex-col md:flex-row items-start gap-4 lg:gap-5">
         {/* Left Vertical Icon Rail (md+) */}
         <nav
@@ -2146,13 +2368,7 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
             key={`editor-revision-${editorRevision}`}
             className={`space-y-4 ${activeRailTab === 'content' ? 'block' : 'hidden'}`}
           >
-          <RichTextProvider
-            onUndo={handleUndo}
-            onRedo={handleRedo}
-            canUndo={canUndo}
-            canRedo={canRedo}
-          >
-          <RichTextToolbar />
+          {!isDesktopPreviewLayout && <RichTextToolbar />}
           {/* Master Profile Copy Meta Card */}
           <div className="bg-[#FFFFFF] border border-[#6B6B6B] rounded-xl p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
             <div>
@@ -3065,7 +3281,6 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
               })}
             </SortableContext>
           </DndContext>
-          </RichTextProvider>
         </div>
         </div>
 
@@ -3134,16 +3349,19 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
 
           {/* Live Preview Container (lazy-mounted only when preview is visible) */}
           <div
-            className={`flex-1 min-h-0 ${
-              (mobileTab === 'ats' || activeRightTab === 'ats') ? 'hidden' : 'block'
+            className={`flex-1 min-h-0 flex flex-col ${
+              (mobileTab === 'ats' || activeRightTab === 'ats') ? 'hidden' : 'flex'
             }`}
           >
+            {isDesktopPreviewLayout && <RichTextToolbar />}
             {hasMountedPreview && (
               <LivePdfPreview
                 meta={meta}
                 sections={sections}
                 onTextExtracted={handlePreviewTextExtracted}
                 onLocateLine={handleLocatePreviewLine}
+                onPageSelect={handlePageSelect}
+                activePageHighlight={activePageHighlight}
               />
             )}
           </div>
@@ -3167,6 +3385,7 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
           </div>
         </div>
       </main>
+      </RichTextProvider>
 
       {/* Save Conflict Modal */}
       {conflictData && (

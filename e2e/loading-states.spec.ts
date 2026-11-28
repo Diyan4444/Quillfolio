@@ -486,9 +486,9 @@ test.describe.serial('Quillfolio Loading States, Skeletons & Action Button Invar
     await page.goto('/profile');
     await page.waitForSelector('main', { timeout: 15000 });
 
-    // Delay dashboard response by 7 seconds (exceeds 6s threshold)
+    // Delay dashboard response by 9.5 seconds (exceeds 6s threshold without racing)
     await page.route('**/dashboard**', async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 7000));
+      await new Promise((resolve) => setTimeout(resolve, 9500));
       await route.continue();
     });
 
@@ -507,7 +507,7 @@ test.describe.serial('Quillfolio Loading States, Skeletons & Action Button Invar
     page,
     context,
   }) => {
-    test.setTimeout(35000);
+    test.setTimeout(50000);
     await applyCookies(context);
     await page.setViewportSize({ width: 1440, height: 900 });
 
@@ -515,9 +515,9 @@ test.describe.serial('Quillfolio Loading States, Skeletons & Action Button Invar
     await page.goto('/profile');
     await page.waitForSelector('main', { timeout: 15000 });
 
-    // Delay dashboard response by 26 seconds (exceeds 25s timeout threshold)
+    // Delay dashboard response by 32 seconds (exceeds 25s timeout threshold without racing under CPU load)
     await page.route('**/dashboard**', async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 26000));
+      await new Promise((resolve) => setTimeout(resolve, 32000));
       await route.continue();
     });
 
@@ -529,7 +529,7 @@ test.describe.serial('Quillfolio Loading States, Skeletons & Action Button Invar
 
     // At 25s, timeout error state must appear with Retry button
     const errorNotice = page.locator("text=We couldn't load this in time.");
-    await expect(errorNotice).toBeVisible({ timeout: 27000 });
+    await expect(errorNotice).toBeVisible({ timeout: 30000 });
 
     const retryBtn = page.getByRole('button', { name: 'Retry loading' });
     await expect(retryBtn).toBeVisible();

@@ -535,6 +535,7 @@ export function findInvalidRichLinks(raw: string): string[] {
  */
 export function isPlainUnformatted(raw: string): boolean {
   if (!raw) return true;
+  if (raw.includes('\\')) return false;
   const blocks = parseRichText(raw);
   return blocks.every(
     (b) =>

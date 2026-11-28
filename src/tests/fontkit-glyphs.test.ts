@@ -12,22 +12,22 @@ import {
 } from '@/lib/fixtures/document-fixtures';
 
 const REGISTERED_WOFF_FILES = [
-  'NotoSans-Regular.woff',
-  'NotoSans-Bold.woff',
-  'NotoSans-Italic.woff',
-  'NotoSans-BoldItalic.woff',
-  'NotoSerif-Regular.woff',
-  'NotoSerif-Bold.woff',
-  'NotoSerif-Italic.woff',
-  'NotoSerif-BoldItalic.woff',
-  'Lora-Regular.woff',
-  'Lora-Bold.woff',
-  'Lora-Italic.woff',
-  'Lora-BoldItalic.woff',
-  'SourceSans3-Regular.woff',
-  'SourceSans3-Bold.woff',
-  'SourceSans3-Italic.woff',
-  'SourceSans3-BoldItalic.woff',
+  'NotoSans-Regular.ttf',
+  'NotoSans-Bold.ttf',
+  'NotoSans-Italic.ttf',
+  'NotoSans-BoldItalic.ttf',
+  'NotoSerif-Regular.ttf',
+  'NotoSerif-Bold.ttf',
+  'NotoSerif-Italic.ttf',
+  'NotoSerif-BoldItalic.ttf',
+  'Lora-Regular.ttf',
+  'Lora-Bold.ttf',
+  'Lora-Italic.ttf',
+  'Lora-BoldItalic.ttf',
+  'SourceSans3-Regular.ttf',
+  'SourceSans3-Bold.ttf',
+  'SourceSans3-Italic.ttf',
+  'SourceSans3-BoldItalic.ttf',
 ];
 
 const SPEC_TEST_NAMES = [
@@ -111,8 +111,8 @@ describe('Fontkit TTF Glyph Coverage Test', () => {
     });
   }
 
-  it('verifies subset coverage (Vietnamese, currency, arrows, punctuation) and kerning in WOFF', () => {
-    const fontPath = path.resolve(process.cwd(), 'public/fonts/NotoSans-Regular.woff');
+  it('verifies subset coverage (Vietnamese, currency, arrows, punctuation) and kerning in TTF', () => {
+    const fontPath = path.resolve(process.cwd(), 'public/fonts/NotoSans-Regular.ttf');
     const font = fontkit.openSync(fontPath);
     for (const ch of ['A', 'é', 'Ł', 'ơ', 'ậ', '–', '—', '•', '“', '”', '€', '£', '$', '₹']) {
       expect(font.hasGlyphForCodePoint(ch.codePointAt(0)!), `Missing ${ch}`).toBe(true);
@@ -123,7 +123,7 @@ describe('Fontkit TTF Glyph Coverage Test', () => {
   });
 
   it('fails if an unsupported glyph is tested (negative verification)', () => {
-    const fontPath = path.resolve(process.cwd(), 'public/fonts/NotoSans-Regular.woff');
+    const fontPath = path.resolve(process.cwd(), 'public/fonts/NotoSans-Regular.ttf');
     const font = fontkit.openSync(fontPath);
     // Devanagari character 'क' (U+0915) is not in Noto Sans Latin WOFF
     const devanagariCp = 'क'.codePointAt(0)!;

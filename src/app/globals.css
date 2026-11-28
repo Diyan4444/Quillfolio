@@ -26,6 +26,7 @@ html {
 
 html, body {
   min-height: 100%;
+  overflow-x: clip;
   background-color: transparent;
   color: var(--text);
   font-family: var(--font-sans), sans-serif;

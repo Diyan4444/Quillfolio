@@ -23,8 +23,9 @@ const connectionString = process.env.DATABASE_URL || '';
  */
 const client = postgres(connectionString, {
   prepare: false,
-  max: 1,
-  idle_timeout: 20,
+  max: process.env.VERCEL ? 1 : 5,
+  idle_timeout: 5,
+  max_lifetime: 60,
   connect_timeout: 10,
 });
 

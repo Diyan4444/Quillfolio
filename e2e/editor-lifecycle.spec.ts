@@ -416,7 +416,8 @@ test.describe.serial('Document Engine & Editor Lifecycle', () => {
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/editor/${createdDocId}`);
-    await page.waitForLoadState('domcontentloaded');
+    await page.waitForLoadState('load');
+    await page.waitForSelector('#rt-bold', { timeout: 15000 });
 
     // Artificially bump version in DB to 99 to simulate conflict from concurrent session
     await (adminClient as any)
@@ -427,13 +428,17 @@ test.describe.serial('Document Engine & Editor Lifecycle', () => {
     // Make an edit in the browser
     const titleInput = page.getByLabel('Document Title');
     await titleInput.fill('Conflicting Version Title');
+    await expect(page.getByText('Unsaved changes')).toBeVisible();
 
-    // Click Save button
-    const saveBtn = page.getByRole('button', { name: /^Save$/i });
-    await saveBtn.click();
+    // Click Save button (autosave may also fire 409 STALE_SAVE_CONFLICT under CPU load)
+    const conflictTitle = page.getByText('Save Conflict (Version 99)');
+    if (!(await conflictTitle.isVisible())) {
+      const saveBtn = page.getByRole('button', { name: /^Save$/i });
+      await saveBtn.click().catch(() => {});
+    }
 
     // Conflict modal must appear with server version and resolution actions
-    await expect(page.getByText('Save Conflict (Version 99)')).toBeVisible({ timeout: 10000 });
+    await expect(conflictTitle).toBeVisible({ timeout: 10000 });
     await expect(page.getByRole('button', { name: /Reload Server Copy/i })).toBeVisible();
     await expect(page.getByRole('button', { name: /Keep My Version as New Copy/i })).toBeVisible();
 

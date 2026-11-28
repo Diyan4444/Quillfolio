@@ -295,7 +295,7 @@ export function RichTextToolbar() {
               const val = e.target.value;
               const next = val && isRichFontFamily(val) ? val : null;
               ctx.activeHandleRef.current?.setFontFamily(next, ctx.savedRangeRef.current);
-              ctx.activeHandleRef.current?.focus();
+              ctx.activeHandleRef.current?.focus(true);
             }}
             className="min-h-[44px] px-2 rounded-md border border-[#D8D0C5] bg-[#FFFDF9] text-[#24221F] text-xs focus:outline-none focus:ring-2 focus:ring-[#800021] disabled:opacity-40 disabled:cursor-not-allowed"
           >
@@ -326,7 +326,7 @@ export function RichTextToolbar() {
               const val = e.target.value;
               const next = val ? Number(val) : null;
               ctx.activeHandleRef.current?.setFontSize(next, ctx.savedRangeRef.current);
-              ctx.activeHandleRef.current?.focus();
+              ctx.activeHandleRef.current?.focus(true);
             }}
             className="min-h-[44px] px-2 rounded-md border border-[#D8D0C5] bg-[#FFFDF9] text-[#24221F] text-xs focus:outline-none focus:ring-2 focus:ring-[#800021] disabled:opacity-40 disabled:cursor-not-allowed"
           >
@@ -367,7 +367,7 @@ export function RichTextToolbar() {
                 onClick={() => {
                   ctx.activeHandleRef.current?.setColor(swatchId, ctx.savedRangeRef.current);
                   setColorPopoverOpen(false);
-                  ctx.activeHandleRef.current?.focus();
+                  ctx.activeHandleRef.current?.focus(true);
                 }}
                 className={`min-h-[36px] px-2.5 py-1 rounded border text-xs font-medium flex items-center gap-1.5 bg-[#FFFDF9] text-[#24221F] ${
                   isSelected ? 'border-[#800021] ring-1 ring-[#800021]' : 'border-[#D8D0C5] hover:border-[#706A63]'
@@ -400,7 +400,7 @@ export function RichTextToolbar() {
 
       {!isFieldFocused && (
         <p id="rt-toolbar-hint" className="text-[11px] text-[#706A63] mt-1">
-          Focus a summary, bullet, or description field to enable text formatting.
+          Select text on the page or click a text field.
         </p>
       )}
 

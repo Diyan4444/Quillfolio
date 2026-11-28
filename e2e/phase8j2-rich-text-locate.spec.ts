@@ -52,6 +52,7 @@ test.describe.serial('Phase 8J-2: Fonts, Colours, Click-to-Locate & ATS Info Rul
         type: 'resume',
         template_id: 'ats_single_column',
         accent_color: '#800021',
+        layout_settings: { richText: true },
         version: 1,
       })
       .select('id')
@@ -225,7 +226,7 @@ test.describe.serial('Phase 8J-2: Fonts, Colours, Click-to-Locate & ATS Info Rul
     }
 
     // Click the first occurrence of the repeated bullet in the PDF text layer -> should expand Experience
-    const repeatedLines = page.locator('[data-pdf-text-layer="true"] button[data-pdf-line*="Designed distributed computation pipeline"]');
+    const repeatedLines = page.locator('[data-pdf-text-layer="true"] [data-pdf-line*="Designed distributed computation pipeline"]');
     await expect(repeatedLines).toHaveCount(2, { timeout: 15000 });
 
     await repeatedLines.nth(0).click({ force: true });

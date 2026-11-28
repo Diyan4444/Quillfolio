@@ -155,7 +155,7 @@ export function AppShell({ children, userEmail, currentPath }: AppShellProps) {
           {userEmail && !collapsed && (
             <div
               className="px-2 py-1 text-[11px] font-medium truncate"
-              style={{ color: GLASS_TOKENS.fgMuted }}
+              style={{ color: GLASS_TOKENS.fg }}
               title={userEmail}
             >
               {userEmail}

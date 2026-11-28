@@ -93,10 +93,10 @@ function download(url: string, dest: string): Promise<void> {
   });
 }
 
-function subsetToWoff(srcTtf: string, outWoff: string) {
+function subsetToTtf(srcTtf: string, outTtf: string) {
   execFileSync(
     'pyftsubset',
-    [srcTtf, `--unicodes=${UNICODE_RANGES}`, '--layout-features=*', '--flavor=woff', `--output-file=${outWoff}`],
+    [srcTtf, `--unicodes=${UNICODE_RANGES}`, '--layout-features=*', `--output-file=${outTtf}`],
     { stdio: 'pipe' }
   );
 }
@@ -112,19 +112,19 @@ async function main() {
   fs.mkdirSync(FONT_DIR, { recursive: true });
   fs.mkdirSync(TMP_DIR, { recursive: true });
 
-  console.log('| Font | Subset WOFF |');
+  console.log('| Font | Subset TTF |');
   console.log('|:---|---:|');
 
   for (const item of NOTO_BASES) {
-    const outWoff = path.join(FONT_DIR, `${item.base}.woff`);
+    const outTtf = path.join(FONT_DIR, `${item.base}.ttf`);
     const localTtf = path.join(FONT_DIR, `${item.base}.ttf`);
     let srcTtf = localTtf;
     if (!fs.existsSync(srcTtf)) {
       srcTtf = path.join(TMP_DIR, `${item.base}.ttf`);
       if (!fs.existsSync(srcTtf)) await download(item.url, srcTtf);
     }
-    subsetToWoff(srcTtf, outWoff);
-    console.log(`| ${item.base} | ${(fs.statSync(outWoff).size / 1024).toFixed(1)} KB |`);
+    subsetToTtf(srcTtf, outTtf);
+    console.log(`| ${item.base} | ${(fs.statSync(outTtf).size / 1024).toFixed(1)} KB |`);
   }
 
   for (const fam of VARIABLE_FAMILIES) {
@@ -141,10 +141,10 @@ async function main() {
     await download(fam.italicUrl, varItalic);
 
     const instances = [
-      { name: `${fam.prefix}-Regular`, src: varUpright, wght: 400 },
-      { name: `${fam.prefix}-Bold`, src: varUpright, wght: 700 },
-      { name: `${fam.prefix}-Italic`, src: varItalic, wght: 400 },
-      { name: `${fam.prefix}-BoldItalic`, src: varItalic, wght: 700 },
+      { name: `${fam.prefix}-Regular`, sub: 'Regular', src: varUpright, wght: 400, italic: false },
+      { name: `${fam.prefix}-Bold`, sub: 'Bold', src: varUpright, wght: 700, italic: false },
+      { name: `${fam.prefix}-Italic`, sub: 'Italic', src: varItalic, wght: 400, italic: true },
+      { name: `${fam.prefix}-BoldItalic`, sub: 'Bold Italic', src: varItalic, wght: 700, italic: true },
     ];
 
     for (const inst of instances) {
@@ -154,9 +154,28 @@ async function main() {
         ['-m', 'fontTools.varLib.instancer', inst.src, `wght=${inst.wght}`, '-o', staticTtf],
         { stdio: 'pipe' }
       );
-      const outWoff = path.join(FONT_DIR, `${inst.name}.woff`);
-      subsetToWoff(staticTtf, outWoff);
-      console.log(`| ${inst.name} | ${(fs.statSync(outWoff).size / 1024).toFixed(1)} KB |`);
+      const fixNamesPy = [
+        'from fontTools.ttLib import TTFont',
+        `f = TTFont(${JSON.stringify(staticTtf)})`,
+        `f['OS/2'].usWeightClass = ${inst.wght}`,
+        `mac = (1 if ${inst.wght >= 700 ? 'True' : 'False'} else 0) | (2 if ${inst.italic ? 'True' : 'False'} else 0)`,
+        `f['head'].macStyle = mac`,
+        `nt = f['name']`,
+        `ps = ${JSON.stringify(inst.name)}`,
+        `sub = ${JSON.stringify(inst.sub)}`,
+        `full = f"{ps.split('-')[0]} {sub}"`,
+        `nt.setName(sub, 2, 3, 1, 0x409)`,
+        `nt.setName(full, 4, 3, 1, 0x409)`,
+        `nt.setName(ps, 6, 3, 1, 0x409)`,
+        `nt.setName(sub, 2, 1, 0, 0)`,
+        `nt.setName(full, 4, 1, 0, 0)`,
+        `nt.setName(ps, 6, 1, 0, 0)`,
+        `f.save(${JSON.stringify(staticTtf)})`,
+      ].join('; ');
+      execFileSync('python', ['-c', fixNamesPy], { stdio: 'pipe' });
+      const outTtf = path.join(FONT_DIR, `${inst.name}.ttf`);
+      subsetToTtf(staticTtf, outTtf);
+      console.log(`| ${inst.name} | ${(fs.statSync(outTtf).size / 1024).toFixed(1)} KB |`);
     }
   }
 
