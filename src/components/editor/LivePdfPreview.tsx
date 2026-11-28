@@ -11,6 +11,13 @@ interface LivePdfPreviewProps {
   sections: DocumentSection[];
   onPageCountChange?: (count: number) => void;
   onTextExtracted?: (text: string, pageCount: number) => void;
+  onLocateLine?: (target: {
+    text: string;
+    pageIndex: number;
+    yRatio: number;
+    globalRatio: number;
+    occurrenceIndex: number;
+  }) => void;
 }
 
 function hashDocumentPayload(meta: DocumentMeta, sections: DocumentSection[]): string {
@@ -28,6 +35,7 @@ export function LivePdfPreview({
   sections,
   onPageCountChange,
   onTextExtracted,
+  onLocateLine,
 }: LivePdfPreviewProps) {
   const [numPages, setNumPages] = useState<number>(1);
   const [scale, setScale] = useState<number>(1.0);
@@ -44,10 +52,12 @@ export function LivePdfPreview({
   const pdfCacheRef = useRef<Map<string, Uint8Array>>(new Map());
   const onPageCountChangeRef = useRef(onPageCountChange);
   const onTextExtractedRef = useRef(onTextExtracted);
+  const onLocateLineRef = useRef(onLocateLine);
 
   useEffect(() => {
     onPageCountChangeRef.current = onPageCountChange;
     onTextExtractedRef.current = onTextExtracted;
+    onLocateLineRef.current = onLocateLine;
   });
 
   // Warm the PDF compilation worker, pdfjs-dist chunk, and pdf.worker.min.mjs immediately on mount
@@ -124,13 +134,15 @@ export function LivePdfPreview({
         setNumPages(pdfDoc.numPages);
         onPageCountChangeRef.current?.(pdfDoc.numPages);
 
-        // Extract full text for ATS readiness checks
+        // Extract full text for ATS readiness checks + line positions for click-to-locate
         let extractedFullText = '';
         const pages: any[] = [];
+        const pageTextContents: any[] = [];
         for (let pIdx = 1; pIdx <= pdfDoc.numPages; pIdx++) {
           const pageObj = await pdfDoc.getPage(pIdx);
           pages.push(pageObj);
           const textContent = await pageObj.getTextContent();
+          pageTextContents.push(textContent);
           const pageStrings = textContent.items
             .filter((item: any) => 'str' in item)
             .map((item: any) => item.str);
@@ -156,6 +168,7 @@ export function LivePdfPreview({
         // Build new page cards off-DOM so previous page images stay visible while regenerating
         const newCards: HTMLDivElement[] = [];
         const lazyQueue: Array<{ pageObj: any; canvas: HTMLCanvasElement; viewport: any }> = [];
+        const lineOccurrenceCounts = new Map<string, number>();
 
         for (let i = 0; i < pages.length; i++) {
           const pageObj = pages[i];
@@ -163,7 +176,7 @@ export function LivePdfPreview({
 
           const pageCard = document.createElement('div');
           pageCard.className =
-            'mb-6 bg-white border border-[#6B6B6B] rounded shadow-md overflow-hidden transition-shadow';
+            'relative mb-6 bg-white border border-[#6B6B6B] rounded shadow-md overflow-hidden transition-shadow';
           pageCard.style.width = '100%';
           pageCard.setAttribute('data-page-number', String(i + 1));
 
@@ -175,6 +188,76 @@ export function LivePdfPreview({
           canvas.style.display = 'block';
 
           pageCard.appendChild(canvas);
+
+          // Interactive transparent pdf.js text layer overlay for click-to-locate
+          const textContent = pageTextContents[i];
+          if (textContent && Array.isArray(textContent.items)) {
+            const unscaledViewport = pageObj.getViewport({ scale: 1 });
+            const lineBuckets = new Map<number, Array<{ str: string; x: number; y: number; h: number }>>();
+            for (const item of textContent.items as any[]) {
+              if (!item || typeof item.str !== 'string' || !item.str.trim() || !Array.isArray(item.transform)) continue;
+              const pdfX = Number(item.transform[4]) || 0;
+              const pdfY = Number(item.transform[5]) || 0;
+              const h = Math.max(8, Number(item.height) || Math.abs(Number(item.transform[3])) || 10);
+              const bucketKey = Math.round(pdfY / 3) * 3;
+              const arr = lineBuckets.get(bucketKey) || [];
+              arr.push({ str: item.str, x: pdfX, y: pdfY, h });
+              lineBuckets.set(bucketKey, arr);
+            }
+
+            const lines = Array.from(lineBuckets.entries())
+              .sort((a, b) => b[0] - a[0])
+              .map(([bucketY, parts]) => {
+                parts.sort((a, b) => a.x - b.x);
+                const text = parts.map((p) => p.str).join(' ').replace(/\s+/g, ' ').trim();
+                const maxH = parts.reduce((m, p) => Math.max(m, p.h), 10);
+                return { text, pdfY: bucketY, height: maxH };
+              })
+              .filter((l) => l.text.length > 0);
+
+            const textLayer = document.createElement('div');
+            textLayer.className = 'pdf-text-layer absolute inset-0';
+            textLayer.setAttribute('data-pdf-text-layer', 'true');
+            for (const line of lines) {
+              const topPct = Math.max(
+                0,
+                Math.min(98, ((unscaledViewport.height - line.pdfY - line.height) / unscaledViewport.height) * 100)
+              );
+              const heightPct = Math.max(
+                1.8,
+                Math.min(12, ((line.height * 1.35) / unscaledViewport.height) * 100)
+              );
+              const yRatio = Math.max(
+                0,
+                Math.min(1, (unscaledViewport.height - line.pdfY) / unscaledViewport.height)
+              );
+              const globalRatio = (i + yRatio) / Math.max(1, pages.length);
+              const normKey = line.text.replace(/[\u00A0\s]+/g, ' ').replace(/^[•·\-–—]\s*/, '').trim().toLowerCase();
+              const occurrenceIndex = lineOccurrenceCounts.get(normKey) ?? 0;
+              lineOccurrenceCounts.set(normKey, occurrenceIndex + 1);
+
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.setAttribute('data-pdf-line', line.text);
+              btn.setAttribute('aria-label', `Locate "${line.text}" in editor`);
+              btn.className =
+                'absolute left-0 right-0 bg-transparent hover:bg-[#9E4857]/12 focus:bg-[#9E4857]/18 cursor-pointer border-0 p-0 text-left opacity-0 hover:opacity-100 focus:opacity-100 transition-opacity';
+              btn.style.top = `${topPct}%`;
+              btn.style.height = `${heightPct}%`;
+              btn.onclick = () => {
+                onLocateLineRef.current?.({
+                  text: line.text,
+                  pageIndex: i,
+                  yRatio,
+                  globalRatio,
+                  occurrenceIndex,
+                });
+              };
+              textLayer.appendChild(btn);
+            }
+            pageCard.appendChild(textLayer);
+          }
+
           newCards.push(pageCard);
 
           if (i === 0) {

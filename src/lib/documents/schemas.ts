@@ -25,7 +25,7 @@ const isStepMultiple = (val: number, min: number, step: number) => {
 
 export const LayoutSettingsSchema = z
   .object({
-    fontFamily: z.enum(['Noto Sans', 'Noto Serif']).optional(),
+    fontFamily: z.enum(['Noto Sans', 'Noto Serif', 'Lora', 'Source Sans 3']).optional(),
     fontSize: z
       .number()
       .min(8.5)

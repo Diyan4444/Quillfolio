@@ -1,7 +1,7 @@
 import { Font } from '@react-pdf/renderer';
 import path from 'node:path';
 
-export type NotoFontFamily = 'Noto Sans' | 'Noto Serif';
+export type NotoFontFamily = 'Noto Sans' | 'Noto Serif' | 'Lora' | 'Source Sans 3';
 export type NotoFontStyleKey = 'regular' | 'bold' | 'italic' | 'boldItalic';
 
 const ALL_STYLE_KEYS: NotoFontStyleKey[] = ['regular', 'bold', 'italic', 'boldItalic'];
@@ -23,6 +23,18 @@ const FONT_DEFINITIONS: Record<
     bold: { file: 'NotoSerif-Bold.woff', fontWeight: 'bold', fontStyle: 'normal' },
     italic: { file: 'NotoSerif-Italic.woff', fontWeight: 'normal', fontStyle: 'italic' },
     boldItalic: { file: 'NotoSerif-BoldItalic.woff', fontWeight: 'bold', fontStyle: 'italic' },
+  },
+  Lora: {
+    regular: { file: 'Lora-Regular.woff', fontWeight: 'normal', fontStyle: 'normal' },
+    bold: { file: 'Lora-Bold.woff', fontWeight: 'bold', fontStyle: 'normal' },
+    italic: { file: 'Lora-Italic.woff', fontWeight: 'normal', fontStyle: 'italic' },
+    boldItalic: { file: 'Lora-BoldItalic.woff', fontWeight: 'bold', fontStyle: 'italic' },
+  },
+  'Source Sans 3': {
+    regular: { file: 'SourceSans3-Regular.woff', fontWeight: 'normal', fontStyle: 'normal' },
+    bold: { file: 'SourceSans3-Bold.woff', fontWeight: 'bold', fontStyle: 'normal' },
+    italic: { file: 'SourceSans3-Italic.woff', fontWeight: 'normal', fontStyle: 'italic' },
+    boldItalic: { file: 'SourceSans3-BoldItalic.woff', fontWeight: 'bold', fontStyle: 'italic' },
   },
 };
 

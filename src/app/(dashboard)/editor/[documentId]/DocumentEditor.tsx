@@ -44,6 +44,12 @@ import { AtsReadinessReport } from '@/lib/ats/types';
 import { isDocumentContentEqual } from '@/lib/utils/deep-equal';
 import { FIELD_LIMITS } from '@/lib/validation/field-limits';
 import {
+  buildDocumentFieldIndex,
+  locatePreviewLine,
+  normalizeLineForMatch,
+  type PreviewLineTarget,
+} from '@/lib/editor/locate-line';
+import {
   DndContext,
   closestCenter,
   KeyboardSensor,
@@ -1222,6 +1228,93 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
     [mobileTab]
   );
 
+  const handleLocatePreviewLine = useCallback(
+    (target: PreviewLineTarget) => {
+      const entries = buildDocumentFieldIndex(sections);
+      const match = locatePreviewLine(target.text, target.globalRatio, entries, target.occurrenceIndex);
+      if (!match) {
+        setImportToast({ message: "Couldn't find that line" });
+        return;
+      }
+
+      setActiveRailTab('content');
+      if (mobileTab !== 'edit') {
+        setMobileTab('edit');
+      }
+      setCollapsedSections((prev) => ({ ...prev, [match.sectionId]: false }));
+
+      setTimeout(() => {
+        const secEl = document.getElementById(match.sectionId);
+        if (!secEl) return;
+        const body = document.getElementById(`section-body-${match.sectionId}`) || secEl;
+        const editables = Array.from(
+          body.querySelectorAll<HTMLElement>(
+            'input:not([disabled]), textarea:not([disabled]), [contenteditable="true"]'
+          )
+        );
+        if (editables.length === 0) {
+          secEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+
+        const normTarget = match.normText;
+        const matchingFields = editables.filter((el) => {
+          const raw =
+            el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
+              ? el.value
+              : el.textContent || '';
+          const normField = normalizeLineForMatch(raw);
+          return normField === normTarget || normField.includes(normTarget) || normTarget.includes(normField);
+        });
+
+        const chosen =
+          matchingFields[Math.min(match.occurrenceInSection, Math.max(0, matchingFields.length - 1))] ||
+          editables[0];
+
+        chosen.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        chosen.focus();
+
+        if (chosen instanceof HTMLInputElement || chosen instanceof HTMLTextAreaElement) {
+          const idx = chosen.value.toLowerCase().indexOf(normTarget.slice(0, 20));
+          const pos = idx >= 0 ? idx : chosen.value.length;
+          try {
+            chosen.setSelectionRange(pos, pos);
+          } catch {}
+        } else if (chosen.isContentEditable) {
+          const sel = window.getSelection();
+          if (sel) {
+            const walker = document.createTreeWalker(chosen, NodeFilter.SHOW_TEXT);
+            let node: Node | null = walker.nextNode();
+            let placed = false;
+            const needle = normTarget.slice(0, 18);
+            while (node) {
+              const txt = (node.textContent || '').toLowerCase();
+              const idx = needle ? txt.indexOf(needle) : -1;
+              if (idx >= 0) {
+                const r = document.createRange();
+                r.setStart(node, idx);
+                r.collapse(true);
+                sel.removeAllRanges();
+                sel.addRange(r);
+                placed = true;
+                break;
+              }
+              node = walker.nextNode();
+            }
+            if (!placed) {
+              const r = document.createRange();
+              r.selectNodeContents(chosen);
+              r.collapse(false);
+              sel.removeAllRanges();
+              sel.addRange(r);
+            }
+          }
+        }
+      }, 100);
+    },
+    [mobileTab, sections]
+  );
+
   // Download PDF handler
   const handleDownloadPdf = async () => {
     setIsDownloading(true);
@@ -1907,7 +2000,7 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
                   Font family
                 </label>
                 <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Font family">
-                  {(['Noto Sans', 'Noto Serif'] as PdfFontFamily[]).map((font) => {
+                  {(['Noto Sans', 'Noto Serif', 'Lora', 'Source Sans 3'] as PdfFontFamily[]).map((font) => {
                     const selected = resolvedLayout.fontFamily === font;
                     return (
                       <button
@@ -3050,6 +3143,7 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
                 meta={meta}
                 sections={sections}
                 onTextExtracted={handlePreviewTextExtracted}
+                onLocateLine={handleLocatePreviewLine}
               />
             )}
           </div>

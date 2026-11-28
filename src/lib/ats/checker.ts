@@ -1,6 +1,8 @@
 import { DocumentMeta, DocumentSection } from '../documents/types';
 import { getTemplateDefinition } from '../documents/templates';
 import { AtsCheckResult, AtsReadinessReport } from './types';
+import { parseRichText } from '../rich-text/markup';
+import { resolvePdfLayout } from '../pdf/layout-settings';
 
 const STANDARD_HEADINGS = new Set([
   'summary',
@@ -602,6 +604,141 @@ export function checkExperienceOrProjectsPresent(sections: DocumentSection[]): A
   };
 }
 
+function collectVisibleRichTextFields(sections: DocumentSection[]): Array<{ sectionId: string; value: string }> {
+  const fields: Array<{ sectionId: string; value: string }> = [];
+  for (const sec of sections) {
+    const vis = sec.isVisible !== undefined ? sec.isVisible : (sec as any).is_visible !== false;
+    if (!vis) continue;
+    const content = (sec.content || {}) as Record<string, any>;
+    if (typeof content.text === 'string' && content.text.trim()) {
+      fields.push({ sectionId: sec.id, value: content.text });
+    }
+    const entries = Array.isArray(content.entries) ? content.entries : [];
+    for (const entry of entries) {
+      if (!entry || entry.isVisible === false) continue;
+      if (typeof entry.description === 'string' && entry.description.trim()) {
+        fields.push({ sectionId: sec.id, value: entry.description });
+      }
+      if (typeof entry.text === 'string' && entry.text.trim()) {
+        fields.push({ sectionId: sec.id, value: entry.text });
+      }
+      if (Array.isArray(entry.bullets)) {
+        for (const b of entry.bullets) {
+          if (typeof b === 'string' && b.trim()) {
+            fields.push({ sectionId: sec.id, value: b });
+          }
+        }
+      }
+    }
+  }
+  return fields;
+}
+
+/**
+ * 14. Formatting Info: > 2 font families used
+ */
+export function checkRichFontFamilyCount(
+  docMeta: DocumentMeta,
+  sections: DocumentSection[]
+): AtsCheckResult | null {
+  const layout = resolvePdfLayout(docMeta.templateId, docMeta.layoutSettings);
+  const families = new Set<string>([layout.fontFamily]);
+  let firstSectionId: string | undefined;
+
+  for (const field of collectVisibleRichTextFields(sections)) {
+    const blocks = parseRichText(field.value);
+    for (const block of blocks) {
+      for (const run of block.runs) {
+        if (run.fontFamily) {
+          families.add(run.fontFamily);
+          if (!firstSectionId && run.fontFamily !== layout.fontFamily) {
+            firstSectionId = field.sectionId;
+          }
+        }
+      }
+    }
+  }
+
+  if (families.size > 2) {
+    return {
+      id: 'formatting_font_families',
+      name: 'More than two font families used',
+      status: 'info',
+      explanation: `Your document uses ${families.size} font families (${Array.from(families).join(', ')}). Sticking to 1–2 font families usually reads more cleanly.`,
+      sectionId: firstSectionId,
+    };
+  }
+  return null;
+}
+
+/**
+ * 15. Formatting Info: text < 9 pt
+ */
+export function checkSmallFontSize(
+  docMeta: DocumentMeta,
+  sections: DocumentSection[]
+): AtsCheckResult | null {
+  const layout = resolvePdfLayout(docMeta.templateId, docMeta.layoutSettings);
+  let minSize = layout.fontSize;
+  let firstSectionId: string | undefined;
+
+  for (const field of collectVisibleRichTextFields(sections)) {
+    const blocks = parseRichText(field.value);
+    for (const block of blocks) {
+      for (const run of block.runs) {
+        if (typeof run.fontSize === 'number' && run.fontSize < 9) {
+          if (run.fontSize < minSize) minSize = run.fontSize;
+          if (!firstSectionId) firstSectionId = field.sectionId;
+        }
+      }
+    }
+  }
+
+  if (minSize < 9) {
+    return {
+      id: 'formatting_small_font_size',
+      name: 'Text smaller than 9 pt',
+      status: 'info',
+      explanation: `Some text is set below 9 pt (down to ${minSize} pt). Body text of 9 pt or larger is easier to read on screen and in print.`,
+      sectionId: firstSectionId,
+    };
+  }
+  return null;
+}
+
+/**
+ * 16. Formatting Info: justify alignment on > half of paragraphs
+ */
+export function checkJustifyOveruse(sections: DocumentSection[]): AtsCheckResult | null {
+  let totalBlocks = 0;
+  let justifiedBlocks = 0;
+  let firstJustifiedSectionId: string | undefined;
+
+  for (const field of collectVisibleRichTextFields(sections)) {
+    const blocks = parseRichText(field.value);
+    for (const block of blocks) {
+      const hasContent = block.runs.some((r) => r.text.trim().length > 0);
+      if (!hasContent) continue;
+      totalBlocks++;
+      if (block.align === 'justify') {
+        justifiedBlocks++;
+        if (!firstJustifiedSectionId) firstJustifiedSectionId = field.sectionId;
+      }
+    }
+  }
+
+  if (totalBlocks > 0 && justifiedBlocks > totalBlocks / 2) {
+    return {
+      id: 'formatting_justify_overuse',
+      name: 'Justified alignment on most paragraphs',
+      status: 'info',
+      explanation: `Justified alignment is used on ${justifiedBlocks} of ${totalBlocks} paragraphs. Left-aligned text avoids uneven word spacing in narrow lines.`,
+      sectionId: firstJustifiedSectionId,
+    };
+  }
+  return null;
+}
+
 /**
  * Complete ATS Readiness Evaluation Suite
  */
@@ -628,6 +765,15 @@ export function runAtsReadinessChecks(
     checkEducationPresent(sections),
     checkExperienceOrProjectsPresent(sections),
   ];
+
+  const fontFamiliesInfo = checkRichFontFamilyCount(docMeta, sections);
+  if (fontFamiliesInfo) checks.push(fontFamiliesInfo);
+
+  const smallFontInfo = checkSmallFontSize(docMeta, sections);
+  if (smallFontInfo) checks.push(smallFontInfo);
+
+  const justifyInfo = checkJustifyOveruse(sections);
+  if (justifyInfo) checks.push(justifyInfo);
 
   const passCount = checks.filter((c) => c.status === 'pass').length;
   const needsAttentionCount = checks.filter((c) => c.status === 'needs_attention').length;

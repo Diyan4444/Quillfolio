@@ -6,7 +6,7 @@
 export type DocumentType = 'resume' | 'cv';
 export type DocumentStatus = 'draft' | 'ready';
 export type TemplateId = 'ats_single_column' | 'modern_professional' | 'academic_cv';
-export type PdfFontFamily = 'Noto Sans' | 'Noto Serif';
+export type PdfFontFamily = 'Noto Sans' | 'Noto Serif' | 'Lora' | 'Source Sans 3';
 
 export interface LayoutSettings {
   fontFamily?: PdfFontFamily;

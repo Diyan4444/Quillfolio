@@ -2,12 +2,18 @@
 
 import React, { useCallback, useEffect, useRef } from 'react';
 import {
+  RICH_COLOR_SWATCHES,
+  RichColorSwatchId,
+  RichFontFamily,
   RichTextAlign,
   RichTextBlock,
   RichTextBlockType,
   RichTextRun,
   extractPlainText,
   isAllowedRichUrl,
+  isRichColorSwatchId,
+  isRichFontFamily,
+  isValidRichFontSize,
   parseRichText,
   sanitizeHtmlToPlainText,
   serializeRichText,
@@ -45,6 +51,23 @@ function runsToHtml(runs: RichTextRun[]): string {
       if (r.underline) html = `<u>${html}</u>`;
       if (r.italic) html = `<em>${html}</em>`;
       if (r.bold) html = `<strong>${html}</strong>`;
+      if (r.fontFamily || r.fontSize !== undefined || r.color) {
+        const attrs: string[] = [];
+        const styles: string[] = [];
+        if (r.fontFamily) {
+          attrs.push(`data-rt-font="${escapeHtml(r.fontFamily)}"`);
+          styles.push(`font-family:'${escapeHtml(r.fontFamily)}',sans-serif`);
+        }
+        if (r.fontSize !== undefined) {
+          attrs.push(`data-rt-size="${r.fontSize}"`);
+          styles.push(`font-size:${Math.round((r.fontSize / 9.5) * 12)}px`);
+        }
+        if (r.color && isRichColorSwatchId(r.color)) {
+          attrs.push(`data-rt-color="${r.color}"`);
+          styles.push(`color:${RICH_COLOR_SWATCHES[r.color].hex}`);
+        }
+        html = `<span ${attrs.join(' ')} style="${styles.join(';')}">${html}</span>`;
+      }
       if (r.link && isAllowedRichUrl(r.link)) {
         html = `<a href="${escapeHtml(r.link)}" class="underline text-[#800021]">${html}</a>`;
       }
@@ -104,6 +127,18 @@ function extractInlineRunsFromNode(node: Node, inherited: Omit<RichTextRun, 'tex
     if (isAllowedRichUrl(href)) {
       nextState.link = href;
     }
+  }
+  const rtFont = el.getAttribute('data-rt-font');
+  if (rtFont && isRichFontFamily(rtFont)) {
+    nextState.fontFamily = rtFont;
+  }
+  const rtSize = el.getAttribute('data-rt-size');
+  if (rtSize && isValidRichFontSize(Number(rtSize))) {
+    nextState.fontSize = Number(rtSize);
+  }
+  const rtColor = el.getAttribute('data-rt-color');
+  if (rtColor && isRichColorSwatchId(rtColor)) {
+    nextState.color = rtColor;
   }
 
   const out: RichTextRun[] = [];
@@ -242,6 +277,9 @@ export function RichTextField({
     let italic = false;
     let underline = false;
     let link: string | null = null;
+    let fontFamily: RichFontFamily | null = null;
+    let fontSize: number | null = null;
+    let color: RichColorSwatchId | null = null;
     let blockType: RichTextBlockType = 'paragraph';
     let align: RichTextAlign = 'left';
 
@@ -258,6 +296,12 @@ export function RichTextField({
           const h = node as HTMLElement;
           const tag = h.tagName.toLowerCase();
           if (tag === 'a' && !link) link = h.getAttribute('href');
+          const rf = h.getAttribute('data-rt-font');
+          if (rf && !fontFamily && isRichFontFamily(rf)) fontFamily = rf;
+          const rs = h.getAttribute('data-rt-size');
+          if (rs && fontSize === null && isValidRichFontSize(Number(rs))) fontSize = Number(rs);
+          const rc = h.getAttribute('data-rt-color');
+          if (rc && !color && isRichColorSwatchId(rc)) color = rc;
           if (tag === 'ul') blockType = 'bullet';
           if (tag === 'ol') blockType = 'numbered';
           if ((tag === 'p' || tag === 'li' || tag === 'div') && align === 'left') {
@@ -274,6 +318,9 @@ export function RichTextField({
       italic,
       underline,
       link,
+      fontFamily,
+      fontSize,
+      color,
       blockType,
       align,
       supportsLists,
@@ -385,6 +432,73 @@ export function RichTextField({
     [ctx, emitFromDom]
   );
 
+  const applySpanMark = useCallback(
+    (attr: 'data-rt-font' | 'data-rt-size' | 'data-rt-color', val: string | null, savedRange?: Range | null) => {
+      const el = editorRef.current;
+      if (!el) return;
+      el.focus();
+      const sel = window.getSelection();
+      if (!sel) return;
+      if (savedRange) {
+        sel.removeAllRanges();
+        sel.addRange(savedRange);
+      }
+      if (sel.rangeCount === 0) return;
+
+      if (sel.isCollapsed) {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+
+      const range = sel.getRangeAt(0);
+      if (val === null) {
+        el.querySelectorAll<HTMLElement>(`span[${attr}]`).forEach((sp) => {
+          sp.removeAttribute(attr);
+          if (attr === 'data-rt-font') sp.style.fontFamily = '';
+          if (attr === 'data-rt-size') sp.style.fontSize = '';
+          if (attr === 'data-rt-color') sp.style.color = '';
+        });
+      } else {
+        const span = document.createElement('span');
+        span.setAttribute(attr, val);
+        if (attr === 'data-rt-font') span.style.fontFamily = `'${val}', sans-serif`;
+        if (attr === 'data-rt-size') span.style.fontSize = `${Math.round((Number(val) / 9.5) * 12)}px`;
+        if (attr === 'data-rt-color' && isRichColorSwatchId(val)) {
+          span.style.color = RICH_COLOR_SWATCHES[val].hex;
+        }
+        const frag = range.extractContents();
+        frag.querySelectorAll<HTMLElement>(`span[${attr}]`).forEach((sp) => {
+          sp.removeAttribute(attr);
+        });
+        span.appendChild(frag);
+        range.insertNode(span);
+        sel.removeAllRanges();
+        const nextRange = document.createRange();
+        nextRange.selectNodeContents(span);
+        sel.addRange(nextRange);
+      }
+      emitFromDom();
+      ctx?.refreshToolbarState();
+    },
+    [ctx, emitFromDom]
+  );
+
+  const setFontFamily = useCallback(
+    (family: RichFontFamily | null, savedRange?: Range | null) => applySpanMark('data-rt-font', family, savedRange),
+    [applySpanMark]
+  );
+  const setFontSize = useCallback(
+    (size: number | null, savedRange?: Range | null) =>
+      applySpanMark('data-rt-size', size !== null ? String(size) : null, savedRange),
+    [applySpanMark]
+  );
+  const setColor = useCallback(
+    (color: RichColorSwatchId | null, savedRange?: Range | null) => applySpanMark('data-rt-color', color, savedRange),
+    [applySpanMark]
+  );
+
   const clearFormatting = useCallback(() => {
     const el = editorRef.current;
     if (!el) return;
@@ -398,6 +512,14 @@ export function RichTextField({
     }
     document.execCommand('removeFormat', false);
     document.execCommand('unlink', false);
+    el.querySelectorAll<HTMLElement>('span[data-rt-font], span[data-rt-size], span[data-rt-color]').forEach((sp) => {
+      sp.removeAttribute('data-rt-font');
+      sp.removeAttribute('data-rt-size');
+      sp.removeAttribute('data-rt-color');
+      sp.style.fontFamily = '';
+      sp.style.fontSize = '';
+      sp.style.color = '';
+    });
     el.querySelectorAll<HTMLElement>('p, div, li').forEach((b) => {
       b.style.textAlign = '';
     });
@@ -417,13 +539,16 @@ export function RichTextField({
       toggleMark,
       toggleList,
       setAlign,
+      setFontFamily,
+      setFontSize,
+      setColor,
       applyLink,
       removeLink,
       clearFormatting,
       saveSelection,
       focus: () => editorRef.current?.focus(),
     };
-  }, [applyLink, clearFormatting, getState, removeLink, saveSelection, setAlign, toggleList, toggleMark]);
+  }, [applyLink, clearFormatting, getState, removeLink, saveSelection, setAlign, setColor, setFontFamily, setFontSize, toggleList, toggleMark]);
 
   // Listen to selectionchange while this field is focused
   useEffect(() => {

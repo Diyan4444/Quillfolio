@@ -20,6 +20,14 @@ const REGISTERED_WOFF_FILES = [
   'NotoSerif-Bold.woff',
   'NotoSerif-Italic.woff',
   'NotoSerif-BoldItalic.woff',
+  'Lora-Regular.woff',
+  'Lora-Bold.woff',
+  'Lora-Italic.woff',
+  'Lora-BoldItalic.woff',
+  'SourceSans3-Regular.woff',
+  'SourceSans3-Bold.woff',
+  'SourceSans3-Italic.woff',
+  'SourceSans3-BoldItalic.woff',
 ];
 
 const SPEC_TEST_NAMES = [

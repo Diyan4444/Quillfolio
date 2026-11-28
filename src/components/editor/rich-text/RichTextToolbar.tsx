@@ -15,9 +15,17 @@ import {
   RemoveFormatting,
   Undo2,
   Redo2,
+  Palette,
 } from 'lucide-react';
 import { useRichTextContext } from './RichTextContext';
-import { isAllowedRichUrl } from '@/lib/rich-text/markup';
+import {
+  isAllowedRichUrl,
+  isRichFontFamily,
+  RICH_FONT_FAMILIES,
+  RICH_FONT_SIZES,
+  RICH_COLOR_SWATCHES,
+  type RichColorSwatchId,
+} from '@/lib/rich-text/markup';
 
 interface ToolbarButtonDef {
   id: string;
@@ -34,6 +42,7 @@ export function RichTextToolbar() {
   const [focusedIndex, setFocusedIndex] = useState(0);
   const [urlInput, setUrlInput] = useState('');
   const [urlError, setUrlError] = useState<string | null>(null);
+  const [colorPopoverOpen, setColorPopoverOpen] = useState(false);
   const urlInputRef = useRef<HTMLInputElement | null>(null);
 
   const state = ctx?.activeState;
@@ -110,6 +119,29 @@ export function RichTextToolbar() {
       disabled: !isFieldFocused,
       onClick: openLinkPopover,
       icon: <Link2 className="w-4 h-4" aria-hidden="true" />,
+    },
+    {
+      id: 'rt-color-btn',
+      label: 'Text colour',
+      pressed: Boolean(state?.color) || colorPopoverOpen,
+      disabled: !isFieldFocused,
+      onClick: () => {
+        if (!handle) return;
+        ctx.setSavedRange(handle.saveSelection());
+        setColorPopoverOpen((prev) => !prev);
+      },
+      icon: (
+        <span className="flex items-center gap-1">
+          <Palette className="w-4 h-4" aria-hidden="true" />
+          {state?.color && (
+            <span
+              className="w-2.5 h-2.5 rounded-full border border-[#D8D0C5]"
+              style={{ backgroundColor: RICH_COLOR_SWATCHES[state.color].hex }}
+              aria-hidden="true"
+            />
+          )}
+        </span>
+      ),
     },
     {
       id: 'rt-bullet-list',
@@ -242,7 +274,129 @@ export function RichTextToolbar() {
             {btn.icon}
           </button>
         ))}
+
+        <div className="flex items-center gap-1 ml-0.5">
+          <label htmlFor="rt-font-family" className="sr-only">
+            Font family
+          </label>
+          <select
+            id="rt-font-family"
+            aria-label="Font family"
+            title="Font family"
+            disabled={!isFieldFocused}
+            value={state?.fontFamily ?? ''}
+            onMouseDown={() => {
+              if (handle) ctx.setSavedRange(handle.saveSelection());
+            }}
+            onFocus={() => {
+              if (handle) ctx.setSavedRange(handle.saveSelection());
+            }}
+            onChange={(e) => {
+              const val = e.target.value;
+              const next = val && isRichFontFamily(val) ? val : null;
+              ctx.activeHandleRef.current?.setFontFamily(next, ctx.savedRangeRef.current);
+              ctx.activeHandleRef.current?.focus();
+            }}
+            className="min-h-[44px] px-2 rounded-md border border-[#D8D0C5] bg-[#FFFDF9] text-[#24221F] text-xs focus:outline-none focus:ring-2 focus:ring-[#800021] disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <option value="">Font (Default)</option>
+            {RICH_FONT_FAMILIES.map((f) => (
+              <option key={f} value={f}>
+                {f}
+              </option>
+            ))}
+          </select>
+
+          <label htmlFor="rt-font-size" className="sr-only">
+            Font size
+          </label>
+          <select
+            id="rt-font-size"
+            aria-label="Font size"
+            title="Font size"
+            disabled={!isFieldFocused}
+            value={state?.fontSize !== null && state?.fontSize !== undefined ? String(state.fontSize) : ''}
+            onMouseDown={() => {
+              if (handle) ctx.setSavedRange(handle.saveSelection());
+            }}
+            onFocus={() => {
+              if (handle) ctx.setSavedRange(handle.saveSelection());
+            }}
+            onChange={(e) => {
+              const val = e.target.value;
+              const next = val ? Number(val) : null;
+              ctx.activeHandleRef.current?.setFontSize(next, ctx.savedRangeRef.current);
+              ctx.activeHandleRef.current?.focus();
+            }}
+            className="min-h-[44px] px-2 rounded-md border border-[#D8D0C5] bg-[#FFFDF9] text-[#24221F] text-xs focus:outline-none focus:ring-2 focus:ring-[#800021] disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <option value="">Size</option>
+            {RICH_FONT_SIZES.map((sz) => (
+              <option key={sz} value={String(sz)}>
+                {sz} pt
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
+
+      {colorPopoverOpen && isFieldFocused && (
+        <div
+          role="dialog"
+          aria-label="Text colour"
+          className="mt-2 p-2.5 rounded-lg bg-[#EFE8DE] border border-[#D8D0C5] flex flex-wrap items-center gap-2"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              setColorPopoverOpen(false);
+              ctx.activeHandleRef.current?.focus();
+            }
+          }}
+        >
+          {(Object.keys(RICH_COLOR_SWATCHES) as RichColorSwatchId[]).map((swatchId) => {
+            const swatch = RICH_COLOR_SWATCHES[swatchId];
+            const isSelected = state?.color === swatchId;
+            return (
+              <button
+                key={swatchId}
+                id={`rt-color-${swatchId}`}
+                type="button"
+                aria-label={`Colour ${swatch.label}`}
+                aria-pressed={isSelected}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  ctx.activeHandleRef.current?.setColor(swatchId, ctx.savedRangeRef.current);
+                  setColorPopoverOpen(false);
+                  ctx.activeHandleRef.current?.focus();
+                }}
+                className={`min-h-[36px] px-2.5 py-1 rounded border text-xs font-medium flex items-center gap-1.5 bg-[#FFFDF9] text-[#24221F] ${
+                  isSelected ? 'border-[#800021] ring-1 ring-[#800021]' : 'border-[#D8D0C5] hover:border-[#706A63]'
+                }`}
+              >
+                <span
+                  className="w-3.5 h-3.5 rounded-full border border-[#D8D0C5]"
+                  style={{ backgroundColor: swatch.hex }}
+                  aria-hidden="true"
+                />
+                <span>{swatch.label}</span>
+              </button>
+            );
+          })}
+          <button
+            id="rt-color-default"
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              ctx.activeHandleRef.current?.setColor(null, ctx.savedRangeRef.current);
+              setColorPopoverOpen(false);
+              ctx.activeHandleRef.current?.focus();
+            }}
+            className="min-h-[36px] px-2.5 py-1 rounded border border-[#D8D0C5] bg-[#FFFDF9] text-[#24221F] text-xs"
+          >
+            Default
+          </button>
+        </div>
+      )}
 
       {!isFieldFocused && (
         <p id="rt-toolbar-hint" className="text-[11px] text-[#706A63] mt-1">

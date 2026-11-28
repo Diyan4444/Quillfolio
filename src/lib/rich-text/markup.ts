@@ -17,12 +17,45 @@
 export type RichTextAlign = 'left' | 'center' | 'right' | 'justify';
 export type RichTextBlockType = 'paragraph' | 'bullet' | 'numbered';
 
+export const RICH_FONT_FAMILIES = ['Noto Sans', 'Noto Serif', 'Lora', 'Source Sans 3'] as const;
+export type RichFontFamily = (typeof RICH_FONT_FAMILIES)[number];
+
+export const RICH_FONT_SIZES = [8, 9, 10, 11, 12, 13, 14] as const;
+export const MIN_RICH_FONT_SIZE = 8;
+export const MAX_RICH_FONT_SIZE = 14;
+
+export const RICH_COLOR_SWATCHES = {
+  ink: { id: 'ink', label: 'Ink', hex: '#24221F' },
+  muted: { id: 'muted', label: 'Muted', hex: '#706A63' },
+  accent: { id: 'accent', label: 'Accent', hex: '#9E4857' },
+  slate: { id: 'slate', label: 'Slate', hex: '#243A66' },
+  forest: { id: 'forest', label: 'Forest', hex: '#235347' },
+  burgundy: { id: 'burgundy', label: 'Burgundy', hex: '#800021' },
+} as const;
+
+export type RichColorSwatchId = keyof typeof RICH_COLOR_SWATCHES;
+
+export function isRichFontFamily(val: string): val is RichFontFamily {
+  return (RICH_FONT_FAMILIES as readonly string[]).includes(val);
+}
+
+export function isRichColorSwatchId(val: string): val is RichColorSwatchId {
+  return Object.prototype.hasOwnProperty.call(RICH_COLOR_SWATCHES, val);
+}
+
+export function isValidRichFontSize(val: number): boolean {
+  return Number.isFinite(val) && val >= MIN_RICH_FONT_SIZE && val <= MAX_RICH_FONT_SIZE;
+}
+
 export interface RichTextRun {
   text: string;
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
   link?: string;
+  fontFamily?: RichFontFamily;
+  fontSize?: number;
+  color?: RichColorSwatchId;
 }
 
 export interface RichTextBlock {
@@ -118,6 +151,9 @@ interface MarkState {
   italic?: boolean;
   underline?: boolean;
   link?: string;
+  fontFamily?: RichFontFamily;
+  fontSize?: number;
+  color?: RichColorSwatchId;
 }
 
 function parseInlineRuns(input: string, inherited: MarkState = {}): RichTextRun[] {
@@ -138,6 +174,37 @@ function parseInlineRuns(input: string, inherited: MarkState = {}): RichTextRun[
       plainBuf += input[i + 1];
       i += 2;
       continue;
+    }
+
+    // 1b. Span tags: {font:...}...{/font}, {size:...}...{/size}, {color:...}...{/color}
+    if (input[i] === '{') {
+      const fontOpen = input.slice(i).match(/^\{(font|size|color):([^}]+)\}/);
+      if (fontOpen) {
+        const tagKind = fontOpen[1] as 'font' | 'size' | 'color';
+        const tagVal = fontOpen[2];
+        const closeTag = `{/${tagKind}}`;
+        const closeIdx = findClosingDelimiter(input, i + fontOpen[0].length, closeTag);
+        if (closeIdx > i + fontOpen[0].length) {
+          let nextState: MarkState | null = null;
+          if (tagKind === 'font' && isRichFontFamily(tagVal)) {
+            nextState = { ...inherited, fontFamily: tagVal };
+          } else if (tagKind === 'size') {
+            const num = Number(tagVal);
+            if (isValidRichFontSize(num)) {
+              nextState = { ...inherited, fontSize: num };
+            }
+          } else if (tagKind === 'color' && isRichColorSwatchId(tagVal)) {
+            nextState = { ...inherited, color: tagVal };
+          }
+          if (nextState) {
+            flushPlain();
+            const inner = input.slice(i + fontOpen[0].length, closeIdx);
+            runs.push(...parseInlineRuns(inner, nextState));
+            i = closeIdx + closeTag.length;
+            continue;
+          }
+        }
+      }
     }
 
     // 2. Bold + Italic: ***...***
@@ -227,7 +294,10 @@ function mergeAdjacentRuns(runs: RichTextRun[]): RichTextRun[] {
       Boolean(prev.bold) === Boolean(run.bold) &&
       Boolean(prev.italic) === Boolean(run.italic) &&
       Boolean(prev.underline) === Boolean(run.underline) &&
-      (prev.link || undefined) === (run.link || undefined)
+      (prev.link || undefined) === (run.link || undefined) &&
+      (prev.fontFamily || undefined) === (run.fontFamily || undefined) &&
+      (prev.fontSize || undefined) === (run.fontSize || undefined) &&
+      (prev.color || undefined) === (run.color || undefined)
     ) {
       prev.text += run.text;
     } else {
@@ -237,6 +307,9 @@ function mergeAdjacentRuns(runs: RichTextRun[]): RichTextRun[] {
         ...(run.italic ? { italic: true } : {}),
         ...(run.underline ? { underline: true } : {}),
         ...(run.link ? { link: run.link } : {}),
+        ...(run.fontFamily ? { fontFamily: run.fontFamily } : {}),
+        ...(run.fontSize !== undefined ? { fontSize: run.fontSize } : {}),
+        ...(run.color ? { color: run.color } : {}),
       });
     }
   }
@@ -323,6 +396,46 @@ function serializeRuns(runs: RichTextRun[]): string {
         i++;
       }
       out += `**${serializeRuns(group)}**`;
+      continue;
+    }
+
+    if (run.color) {
+      const c = run.color;
+      const group: RichTextRun[] = [];
+      while (i < runs.length && !runs[i].link && !runs[i].bold && runs[i].color === c) {
+        group.push({ ...runs[i], color: undefined });
+        i++;
+      }
+      out += `{color:${c}}${serializeRuns(group)}{/color}`;
+      continue;
+    }
+
+    if (run.fontFamily) {
+      const ff = run.fontFamily;
+      const group: RichTextRun[] = [];
+      while (i < runs.length && !runs[i].link && !runs[i].bold && !runs[i].color && runs[i].fontFamily === ff) {
+        group.push({ ...runs[i], fontFamily: undefined });
+        i++;
+      }
+      out += `{font:${ff}}${serializeRuns(group)}{/font}`;
+      continue;
+    }
+
+    if (run.fontSize !== undefined) {
+      const fs = run.fontSize;
+      const group: RichTextRun[] = [];
+      while (
+        i < runs.length &&
+        !runs[i].link &&
+        !runs[i].bold &&
+        !runs[i].color &&
+        !runs[i].fontFamily &&
+        runs[i].fontSize === fs
+      ) {
+        group.push({ ...runs[i], fontSize: undefined });
+        i++;
+      }
+      out += `{size:${fs}}${serializeRuns(group)}{/size}`;
       continue;
     }
 
@@ -427,6 +540,15 @@ export function isPlainUnformatted(raw: string): boolean {
     (b) =>
       b.type === 'paragraph' &&
       b.align === 'left' &&
-      b.runs.every((r) => !r.bold && !r.italic && !r.underline && !r.link)
+      b.runs.every(
+        (r) =>
+          !r.bold &&
+          !r.italic &&
+          !r.underline &&
+          !r.link &&
+          !r.fontFamily &&
+          r.fontSize === undefined &&
+          !r.color
+      )
   );
 }

@@ -3,6 +3,7 @@ import { Text, View, Link } from '@react-pdf/renderer';
 import {
   isPlainUnformatted,
   parseRichText,
+  RICH_COLOR_SWATCHES,
   RichTextBlock,
   RichTextRun,
 } from '@/lib/rich-text/markup';
@@ -29,7 +30,15 @@ function renderRuns(
   for (const run of runs) {
     const cleanText = stripNonLatinScript(run.text);
     if (!cleanText) continue;
-    const isPlainWs = !run.bold && !run.italic && !run.underline && !run.link && /^\s+$/.test(cleanText);
+    const isPlainWs =
+      !run.bold &&
+      !run.italic &&
+      !run.underline &&
+      !run.link &&
+      !run.fontFamily &&
+      !run.fontSize &&
+      !run.color &&
+      /^\s+$/.test(cleanText);
     if (isPlainWs && normalized.length > 0 && !normalized[normalized.length - 1].link) {
       normalized[normalized.length - 1] = {
         ...normalized[normalized.length - 1],
@@ -56,9 +65,14 @@ function renderRuns(
     if (run.bold) runStyle.fontWeight = 'bold';
     if (run.italic) runStyle.fontStyle = 'italic';
     if (run.underline) runStyle.textDecoration = 'underline';
+    if (run.fontFamily) runStyle.fontFamily = run.fontFamily;
+    if (run.fontSize) runStyle.fontSize = run.fontSize;
+    if (run.color && RICH_COLOR_SWATCHES[run.color]) {
+      runStyle.color = RICH_COLOR_SWATCHES[run.color].hex;
+    }
 
     if (run.link) {
-      runStyle.color = accentColor;
+      if (!runStyle.color) runStyle.color = accentColor;
       runStyle.textDecoration = underlineLinks || run.underline ? 'underline' : 'none';
       return (
         <Link key={idx} src={run.link} style={runStyle}>
@@ -109,8 +123,23 @@ export function PdfRichText({
   }
 
   const blocks = parseRichText(text);
-  if (hasBoldItalic(blocks)) {
+  const needsBoldItalic = hasBoldItalic(blocks);
+  const usedFamilies = new Set<NotoFontFamily>();
+  for (const b of blocks) {
+    for (const r of b.runs) {
+      if (r.fontFamily) usedFamilies.add(r.fontFamily);
+    }
+  }
+  if (needsBoldItalic) {
     registerNotoFonts(fontFamily, ['regular', 'bold', 'italic', 'boldItalic']);
+  }
+  for (const fam of usedFamilies) {
+    if (fam !== fontFamily) {
+      registerNotoFonts(
+        fam,
+        needsBoldItalic ? ['regular', 'bold', 'italic', 'boldItalic'] : ['regular', 'bold', 'italic']
+      );
+    }
   }
 
   if (inlineOnly && blocks.length === 1 && blocks[0].type === 'paragraph') {
