@@ -668,6 +668,11 @@ export function EditorSkeleton() {
       <main className="max-w-[1440px] mx-auto w-full px-3 sm:px-4 lg:px-5 py-4 flex-1 flex flex-col md:flex-row gap-4 lg:gap-5">
         {/* Left Column: Sections Skeleton */}
         <div className="w-full lg:w-[48%] space-y-4">
+          <div className="bg-[#FFFDF9] border border-[#D8D0C5] rounded-lg p-2 flex flex-wrap gap-1">
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map((t) => (
+              <SkeletonBlock key={t} className="h-[44px] w-[44px] rounded-md" />
+            ))}
+          </div>
           <div className="bg-[#FFFFFF] border border-[#6B6B6B] rounded-xl p-4 shadow-xs flex items-center justify-between">
             <div className="space-y-1">
               <span className="font-serif text-sm font-bold text-[#1A1A1A]">

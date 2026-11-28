@@ -6,6 +6,7 @@ import { breakUrl, breakEmail } from '@/lib/pdf/wrap-long-tokens';
 import { registerNotoFonts } from '@/lib/pdf/fonts';
 import { resolvePdfLayout } from '@/lib/pdf/layout-settings';
 import { PRODUCT_NAME } from '@/config/app';
+import { PdfRichText } from '@/components/pdf/PdfRichText';
 
 const styles = StyleSheet.create({
   page: {
@@ -262,7 +263,13 @@ export function AtsSingleColumnTemplate({ meta, sections }: TemplateProps) {
             return (
               <View key={sec.id} style={styles.section}>
                 <Text style={[styles.sectionTitle, { color: accent }]}>{displayTitle}</Text>
-                <Text style={styles.paragraph}>{text}</Text>
+                <PdfRichText
+                  text={summary.text || ''}
+                  style={styles.paragraph}
+                  fontFamily={layout.fontFamily}
+                  accentColor={accent}
+                  underlineLinks={layout.underlineLinks}
+                />
               </View>
             );
           }
@@ -305,9 +312,16 @@ export function AtsSingleColumnTemplate({ meta, sections }: TemplateProps) {
                       {hasBullets && (
                         <View style={styles.bulletList}>
                           {edu.bullets.map((b: string, bIdx: number) => (
-                            <Text key={bIdx} style={styles.bulletItem}>
-                              • {stripNonLatinScript(b)}
-                            </Text>
+                            <PdfRichText
+                              key={bIdx}
+                              text={b}
+                              prefix="• "
+                              inlineOnly
+                              style={styles.bulletItem}
+                              fontFamily={layout.fontFamily}
+                              accentColor={accent}
+                              underlineLinks={layout.underlineLinks}
+                            />
                           ))}
                         </View>
                       )}
@@ -353,9 +367,16 @@ export function AtsSingleColumnTemplate({ meta, sections }: TemplateProps) {
                       {hasBullets && (
                         <View style={styles.bulletList}>
                           {exp.bullets.map((b: string, bIdx: number) => (
-                            <Text key={bIdx} style={styles.bulletItem}>
-                              • {stripNonLatinScript(b)}
-                            </Text>
+                            <PdfRichText
+                              key={bIdx}
+                              text={b}
+                              prefix="• "
+                              inlineOnly
+                              style={styles.bulletItem}
+                              fontFamily={layout.fontFamily}
+                              accentColor={accent}
+                              underlineLinks={layout.underlineLinks}
+                            />
                           ))}
                         </View>
                       )}
@@ -396,9 +417,16 @@ export function AtsSingleColumnTemplate({ meta, sections }: TemplateProps) {
                       {hasBullets && (
                         <View style={styles.bulletList}>
                           {proj.bullets.map((b: string, bIdx: number) => (
-                            <Text key={bIdx} style={styles.bulletItem}>
-                              • {stripNonLatinScript(b)}
-                            </Text>
+                            <PdfRichText
+                              key={bIdx}
+                              text={b}
+                              prefix="• "
+                              inlineOnly
+                              style={styles.bulletItem}
+                              fontFamily={layout.fontFamily}
+                              accentColor={accent}
+                              underlineLinks={layout.underlineLinks}
+                            />
                           ))}
                         </View>
                       )}
@@ -488,7 +516,13 @@ export function AtsSingleColumnTemplate({ meta, sections }: TemplateProps) {
                         <Text style={styles.entrySubtitle}>{achIssuer}</Text>
                       ) : null}
                       {desc ? (
-                        <Text style={styles.paragraph}>{desc}</Text>
+                        <PdfRichText
+                          text={ach.description || ''}
+                          style={styles.paragraph}
+                          fontFamily={layout.fontFamily}
+                          accentColor={accent}
+                          underlineLinks={layout.underlineLinks}
+                        />
                       ) : null}
                     </View>
                   );
@@ -497,7 +531,6 @@ export function AtsSingleColumnTemplate({ meta, sections }: TemplateProps) {
             );
           }
 
-          // 9. Certifications Section
           if (type === 'certifications') {
             const entries = ((sec.content as any).entries || []).filter((e: any) => e.isVisible !== false);
             if (entries.length === 0) return null;
@@ -558,7 +591,13 @@ export function AtsSingleColumnTemplate({ meta, sections }: TemplateProps) {
                         <Text style={styles.entrySubtitle}>{itemSub}</Text>
                       ) : null}
                       {desc ? (
-                        <Text style={styles.paragraph}>{desc}</Text>
+                        <PdfRichText
+                          text={c.description || ''}
+                          style={styles.paragraph}
+                          fontFamily={layout.fontFamily}
+                          accentColor={accent}
+                          underlineLinks={layout.underlineLinks}
+                        />
                       ) : null}
                     </View>
                   );

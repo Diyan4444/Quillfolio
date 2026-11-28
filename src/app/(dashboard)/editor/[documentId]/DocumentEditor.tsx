@@ -25,6 +25,18 @@ const LivePdfPreview = dynamic(
   () => import('@/components/editor/LivePdfPreview').then((m) => m.LivePdfPreview),
   { ssr: false }
 );
+const RichTextProvider = dynamic(
+  () => import('@/components/editor/rich-text/RichTextContext').then((m) => m.RichTextProvider),
+  { ssr: false }
+);
+const RichTextToolbar = dynamic(
+  () => import('@/components/editor/rich-text/RichTextToolbar').then((m) => m.RichTextToolbar),
+  { ssr: false }
+);
+const RichTextField = dynamic(
+  () => import('@/components/editor/rich-text/RichTextField').then((m) => m.RichTextField),
+  { ssr: false }
+);
 import { resolvePdfLayout, getTemplateLayoutDefaults } from '@/lib/pdf/layout-settings';
 import { runAtsReadinessChecks } from '@/lib/ats/checker';
 import { AtsReadinessPanel } from '@/components/editor/AtsReadinessPanel';
@@ -728,17 +740,34 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
     handleSaveRef.current = handleSave;
   }, [handleSave]);
 
-  // Push snapshot to undo stack
+  const lastHistoryCoalesceRef = useRef<{ key: string; time: number }>({ key: '', time: 0 });
+
+  // Push snapshot to undo stack (with 500ms coalescing for rich text typing)
   const pushHistory = useCallback(
-    (newMeta: DocumentMeta, newSections: DocumentSection[]) => {
+    (newMeta: DocumentMeta, newSections: DocumentSection[], coalesceKey?: string) => {
       // Keep refs immediately up to date with user edits
       metaRef.current = newMeta;
       sectionsRef.current = newSections;
 
+      const now = Date.now();
       const idx = historyIndexRef.current;
-      const nextHistory = historyRef.current.slice(0, idx + 1);
-      nextHistory.push({ meta: newMeta, sections: newSections });
-      if (nextHistory.length > 50) nextHistory.shift();
+      const shouldCoalesce =
+        Boolean(coalesceKey) &&
+        lastHistoryCoalesceRef.current.key === coalesceKey &&
+        now - lastHistoryCoalesceRef.current.time < 500 &&
+        idx > 0;
+
+      let nextHistory: Array<{ meta: DocumentMeta; sections: DocumentSection[] }>;
+      if (shouldCoalesce) {
+        nextHistory = historyRef.current.slice(0, idx + 1);
+        nextHistory[idx] = { meta: newMeta, sections: newSections };
+      } else {
+        nextHistory = historyRef.current.slice(0, idx + 1);
+        nextHistory.push({ meta: newMeta, sections: newSections });
+        if (nextHistory.length > 50) nextHistory.shift();
+      }
+
+      lastHistoryCoalesceRef.current = { key: coalesceKey || '', time: now };
 
       historyRef.current = nextHistory;
       historyIndexRef.current = nextHistory.length - 1;
@@ -968,10 +997,14 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
   }, [handleSave, handleUndo, handleRedo]);
 
   // Section manipulation functions
-  const updateSection = (sectionId: string, updater: (sec: DocumentSection) => DocumentSection) => {
+  const updateSection = (
+    sectionId: string,
+    updater: (sec: DocumentSection) => DocumentSection,
+    coalesceKey?: string
+  ) => {
     const next = sections.map((s) => (s.id === sectionId ? updater(s) : s));
     setSections(next);
-    pushHistory(meta, next);
+    pushHistory(meta, next, coalesceKey);
   };
 
   const moveSection = (idx: number, direction: 'up' | 'down') => {
@@ -2020,6 +2053,13 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
             key={`editor-revision-${editorRevision}`}
             className={`space-y-4 ${activeRailTab === 'content' ? 'block' : 'hidden'}`}
           >
+          <RichTextProvider
+            onUndo={handleUndo}
+            onRedo={handleRedo}
+            canUndo={canUndo}
+            canRedo={canRedo}
+          >
+          <RichTextToolbar />
           {/* Master Profile Copy Meta Card */}
           <div className="bg-[#FFFFFF] border border-[#6B6B6B] rounded-xl p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
             <div>
@@ -2358,27 +2398,33 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
                     <label className="block text-[11px] font-semibold text-[#0B0B0B] mb-1">
                       Summary Text
                     </label>
-                    <textarea
-                      rows={4}
+                    <RichTextField
+                      minRows={4}
                       maxLength={FIELD_LIMITS.summary}
-                      aria-invalid={Boolean(fieldErrors['text'] || fieldErrors['summary'])}
-                      aria-describedby={fieldErrors['text'] || fieldErrors['summary'] ? 'error-summary' : undefined}
+                      ariaLabel="Summary Text"
+                      ariaInvalid={Boolean(fieldErrors['text'] || fieldErrors['summary'])}
+                      ariaDescribedBy={fieldErrors['text'] || fieldErrors['summary'] ? 'error-summary' : undefined}
                       value={(sec.content as SummaryContent).text || ''}
-                      onChange={(e) => {
+                      coalesceKey={`summary:${sec.id}`}
+                      onChange={(nextVal, cKey) => {
                         setFieldErrors((prev) => ({ ...prev, text: '', summary: '' }));
-                        updateSection(sec.id, (s) => ({
-                          ...s,
-                          content: {
-                            ...(s.content as SummaryContent),
-                            text: e.target.value.slice(0, 5000),
-                          },
-                        }));
+                        updateSection(
+                          sec.id,
+                          (s) => ({
+                            ...s,
+                            content: {
+                              ...(s.content as SummaryContent),
+                              text: nextVal,
+                            },
+                          }),
+                          cKey
+                        );
                       }}
-                      className={`w-full px-3 py-2 rounded border bg-[#FFFFFF] text-[#0B0B0B] text-xs leading-relaxed ${
+                      className={
                         fieldErrors['text'] || fieldErrors['summary']
                           ? 'border-[#800021] ring-1 ring-[#800021]'
                           : 'border-[#6B6B6B]'
-                      }`}
+                      }
                     />
                     {(fieldErrors['text'] || fieldErrors['summary']) && (
                       <p id="error-summary" className="text-xs text-[#800021] mt-1 font-semibold">
@@ -2762,19 +2808,25 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
                               <label className="block text-[11px] font-semibold text-[#0B0B0B]">
                                 Description (optional)
                               </label>
-                              <textarea
-                                rows={2}
+                              <RichTextField
+                                minRows={2}
                                 maxLength={FIELD_LIMITS.achievementDescription}
+                                ariaLabel={`Description for Entry ${eIdx + 1}`}
                                 value={(entry.description as string) || ''}
-                                onChange={(e) => {
+                                coalesceKey={`desc:${sec.id}:${eIdx}`}
+                                onChange={(nextVal, cKey) => {
                                   const entries = [...(((sec.content as any).entries as any[]) || [])];
                                   entries[eIdx] = {
                                     ...entries[eIdx],
-                                    description: e.target.value.slice(0, FIELD_LIMITS.achievementDescription),
+                                    description: nextVal,
                                   };
-                                  updateSection(sec.id, (s) => ({ ...s, content: { ...s.content, entries } as any }));
+                                  updateSection(
+                                    sec.id,
+                                    (s) => ({ ...s, content: { ...s.content, entries } as any }),
+                                    cKey
+                                  );
                                 }}
-                                className="w-full px-2.5 py-1 rounded border border-[#6B6B6B] text-xs leading-relaxed"
+                                className="border-[#6B6B6B]"
                               />
                             </div>
                           </div>
@@ -2876,19 +2928,25 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
                             <label className="block text-[11px] font-semibold text-[#0B0B0B] mb-1">
                               Bullet Points (one per line)
                             </label>
-                            <textarea
-                              rows={3}
-                              aria-label={`Bullet Points for Entry ${eIdx + 1}`}
+                            <RichTextField
+                              minRows={3}
+                              supportsLists={false}
+                              ariaLabel={`Bullet Points for Entry ${eIdx + 1}`}
                               value={(entry.bullets as string[]).join('\n')}
-                              onChange={(e) => {
-                                const lines = e.target.value
+                              coalesceKey={`bullets:${sec.id}:${eIdx}`}
+                              onChange={(nextVal, cKey) => {
+                                const lines = nextVal
                                   .split('\n')
                                   .filter((l) => l.trim().length > 0);
                                 const entries = [...(((sec.content as any).entries as any[]) || [])];
                                 entries[eIdx] = { ...entries[eIdx], bullets: lines };
-                                updateSection(sec.id, (s) => ({ ...s, content: { ...s.content, entries } as any }));
+                                updateSection(
+                                  sec.id,
+                                  (s) => ({ ...s, content: { ...s.content, entries } as any }),
+                                  cKey
+                                );
                               }}
-                              className="w-full px-2.5 py-1.5 rounded border border-[#6B6B6B] text-xs leading-relaxed"
+                              className="border-[#6B6B6B]"
                             />
                           </div>
                         )}
@@ -2914,6 +2972,7 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
               })}
             </SortableContext>
           </DndContext>
+          </RichTextProvider>
         </div>
         </div>
 

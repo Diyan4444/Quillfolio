@@ -2,6 +2,20 @@ import { NextResponse } from 'next/server';
 import { requireAuthUser } from '@/lib/supabase/server';
 import postgres from 'postgres';
 import { AccountExportDataSchema } from '@/lib/account/export-schema';
+import { sanitizeHtmlToPlainText } from '@/lib/rich-text/markup';
+
+function sanitizeExportStrings(val: unknown): unknown {
+  if (typeof val === 'string') return sanitizeHtmlToPlainText(val);
+  if (Array.isArray(val)) return val.map(sanitizeExportStrings);
+  if (val && typeof val === 'object' && !(val instanceof Date)) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      out[k] = sanitizeExportStrings(v);
+    }
+    return out;
+  }
+  return val;
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -80,7 +94,7 @@ export async function GET() {
         `;
         return {
           ...doc,
-          sections: Array.from(sections),
+          sections: Array.from(sections).map((s) => sanitizeExportStrings(s)),
         };
       })
     );
@@ -94,7 +108,7 @@ export async function GET() {
     const dateStr = now.toISOString().split('T')[0];
 
     const exportPayload = {
-      exportVersion: '4',
+      exportVersion: '5',
       exportedAt: now.toISOString(),
       account: {
         id: user.id,

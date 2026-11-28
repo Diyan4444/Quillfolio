@@ -254,6 +254,13 @@ Quillfolio enforces strict isolation between test suites, active development ser
    - **Budgets (median of 5, mobile throttled 4x CPU / mid-range 4G)**: `/` JS `<= 450 KB`, `/login` JS `<= 650 KB`, `/dashboard` JS `<= 550 KB`, `/editor/[id]` initial JS `<= 1.2 MB`, first rendered PDF preview `<= 8 s` (`<= 3 s` desktop unthrottled).
    - **Font Subsetting**: `npm run subset:fonts` runs `scripts/subset-fonts.ts` using Python `fonttools` (`pyftsubset`) to regenerate the subsetted `.woff` fonts in `public/fonts/`.
 
+6. **Rich Text Inline Markup (Export Version 5)**
+   - Multi-line document fields (`summary.text`, `bullets[]`, `publications.summary`, `achievements.description`, `custom.description`) store a restricted plain-text inline markup (no HTML):
+     - **Marks**: `**bold**`, `*italic*`, `__underline__`, `[label](url)` (`https:`, `http:`, `mailto:`, `tel:` only).
+     - **Blocks**: newline-separated paragraphs, `- ` (bulleted list), `1. ` (numbered list), with optional alignment prefix (`{center} `, `{right} `, `{justify} `, or `{left} ` to escape literal leading list tokens).
+     - **Escaping**: backslash `\` escapes `\`, `*`, `_`, `[`, `]`, `(`, `)`, `{`, `}`.
+     - **Limits**: field limits apply to visible plain text (`raw.length <= limit + 512`). Master Profile and "Import from Master Profile" remain plain text.
+
 5. **Production Safety & Test Project Allowlist**
    - **CRITICAL**: Automated test suites and user-manipulation scripts (`npm test`, `npm run test:integration`, `scripts/*.ts`) must **NEVER** be pointed at production databases or production Supabase projects.
    - Any script or test utilizing `SUPABASE_SERVICE_ROLE_KEY` to create, modify, or delete test users enforces `assertTestProjectRefAllowed()`, checking the Supabase project reference in `NEXT_PUBLIC_SUPABASE_URL` against a local, git-ignored `.test-projects` allowlist file.

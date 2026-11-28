@@ -184,4 +184,22 @@ test.describe.serial('Phase 8G Cross-Browser Verification (Chromium, Firefox, We
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
   });
+
+  test('10. Rich text toolbar basics work across browsers', async ({ page, context }) => {
+    if (!supabaseUrl || supabaseUrl.includes('placeholder')) test.skip();
+    await addCookies(context);
+    await page.goto('/dashboard', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('button', { name: /New document/i }).first().click();
+    await page.locator('#doc-title').fill('Browser Rich Text Doc');
+    await page.getByRole('button', { name: /Create & Open Editor/i }).click();
+    await page.waitForURL(/\/editor\//, { timeout: 20000 });
+
+    const toolbar = page.getByRole('toolbar', { name: 'Rich text formatting' });
+    await expect(toolbar).toBeVisible({ timeout: 15000 });
+    const summaryField = page.getByRole('textbox', { name: 'Summary Text' });
+    await summaryField.click();
+    await expect(page.locator('#rt-bold')).toBeEnabled();
+    await page.locator('#rt-bold').click();
+    await expect(page.locator('#rt-bold')).toHaveAttribute('aria-pressed', 'true');
+  });
 });

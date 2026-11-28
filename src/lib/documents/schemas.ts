@@ -1,7 +1,20 @@
 import { z } from 'zod';
 import { FIELD_LIMITS } from '@/lib/validation/field-limits';
+import { extractPlainText, findInvalidRichLinks } from '@/lib/rich-text/markup';
 
 export const MAX_SECTION_PAYLOAD_BYTES = FIELD_LIMITS.sectionContentBytes; // 64KB DB limit
+
+export function richTextString(visibleLimit: number) {
+  return z
+    .string()
+    .max(visibleLimit + 512, `Raw markup exceeds ${visibleLimit + 512} characters`)
+    .refine((val) => extractPlainText(val).length <= visibleLimit, {
+      message: `Too big: visible text <= ${visibleLimit} characters`,
+    })
+    .refine((val) => findInvalidRichLinks(val).length === 0, {
+      message: 'Links must use https, http, mailto, or tel',
+    });
+}
 
 export const DocumentStatusSchema = z.enum(['draft', 'ready']);
 
@@ -56,7 +69,7 @@ export const EducationEntrySchema = BaseEntrySchema.extend({
   endDate: z.string().max(FIELD_LIMITS.endDate).optional(),
   isCurrent: z.boolean().optional(),
   grade: z.string().max(50).optional(),
-  bullets: z.array(z.string().max(1000)).optional(),
+  bullets: z.array(richTextString(1000)).optional(),
 });
 
 export const ExperienceEntrySchema = BaseEntrySchema.extend({
@@ -67,7 +80,7 @@ export const ExperienceEntrySchema = BaseEntrySchema.extend({
   startDate: z.string().max(FIELD_LIMITS.startDate).optional(),
   endDate: z.string().max(FIELD_LIMITS.endDate).optional(),
   isCurrent: z.boolean().optional(),
-  bullets: z.array(z.string().max(1000)).optional(),
+  bullets: z.array(richTextString(1000)).optional(),
   technologies: z.array(z.string().max(100)).optional(),
 });
 
@@ -78,7 +91,7 @@ export const ProjectEntrySchema = BaseEntrySchema.extend({
   endDate: z.string().max(FIELD_LIMITS.endDate).optional(),
   url: z.string().max(FIELD_LIMITS.url).optional(),
   repoUrl: z.string().max(FIELD_LIMITS.url).optional(),
-  bullets: z.array(z.string().max(1000)).optional(),
+  bullets: z.array(richTextString(1000)).optional(),
   toolsUsed: z.array(z.string().max(100)).optional(),
 });
 
@@ -98,14 +111,14 @@ export const PublicationEntrySchema = BaseEntrySchema.extend({
   venue: z.string().max(255).optional(),
   publicationDate: z.string().max(50).optional(),
   doiOrUrl: z.string().max(500).optional(),
-  summary: z.string().max(FIELD_LIMITS.summary).optional(),
+  summary: richTextString(FIELD_LIMITS.summary).optional(),
 });
 
 export const AchievementEntrySchema = BaseEntrySchema.extend({
   title: z.string().min(1, 'Title is required').max(FIELD_LIMITS.achievementTitle),
   issuer: z.string().max(FIELD_LIMITS.achievementIssuer).optional().or(z.literal('')).default(''),
   date: z.string().max(50).optional().or(z.literal('')),
-  description: z.string().max(FIELD_LIMITS.achievementDescription).optional().or(z.literal('')),
+  description: richTextString(FIELD_LIMITS.achievementDescription).optional().or(z.literal('')),
   url: z.string().max(FIELD_LIMITS.url).optional().or(z.literal('')),
 });
 
@@ -123,8 +136,8 @@ export const CustomEntrySchema = BaseEntrySchema.extend({
   title: z.string().min(1, 'Title is required').max(200),
   subtitle: z.string().max(200).optional().or(z.literal('')).default(''),
   date: z.string().max(50).optional().or(z.literal('')),
-  description: z.string().max(FIELD_LIMITS.summary).optional().or(z.literal('')),
-  bullets: z.array(z.string().max(1000)).optional(),
+  description: richTextString(FIELD_LIMITS.summary).optional().or(z.literal('')),
+  bullets: z.array(richTextString(1000)).optional(),
 });
 
 export const HeaderContentSchema = z.object({
@@ -148,14 +161,14 @@ export const HeaderContentSchema = z.object({
 
 export const SummaryContentSchema = z.object({
   schema_version: z.literal('1.0.0'),
-  text: z.string().max(FIELD_LIMITS.summary),
+  text: richTextString(FIELD_LIMITS.summary),
 });
 
 export const SectionContentSchemaMap = {
   header: HeaderContentSchema,
   summary: z.object({
     schema_version: z.literal('1.0.0').optional().default('1.0.0'),
-    text: z.string().max(FIELD_LIMITS.summary),
+    text: richTextString(FIELD_LIMITS.summary),
   }),
   education: z.object({
     schema_version: z.literal('1.0.0').optional().default('1.0.0'),

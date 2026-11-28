@@ -223,6 +223,7 @@ test.describe.serial('Phase 8E-2 Section Headers, Reordering, Empty States & ATS
       els.map((el) => el.getAttribute('data-section-type'))
     );
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('[data-section-type]').first().waitFor({ state: 'visible', timeout: 15000 });
     const reloadedOrder = await page.locator('[data-section-type]').evaluateAll((els) =>
       els.map((el) => el.getAttribute('data-section-type'))
     );
