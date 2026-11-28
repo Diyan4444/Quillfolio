@@ -143,10 +143,9 @@ export function PdfRichText({
   }
 
   if (inlineOnly && blocks.length === 1 && blocks[0].type === 'paragraph') {
-    const alignStyle =
-      blocks[0].align !== 'left' ? { textAlign: blocks[0].align } : undefined;
+    const alignStyle = { textAlign: blocks[0].align };
     return (
-      <Text style={alignStyle ? [style, alignStyle] : style}>
+      <Text style={[style, alignStyle]}>
         {prefix}
         {renderRuns(blocks[0].runs, accentColor, underlineLinks)}
       </Text>
@@ -164,11 +163,10 @@ export function PdfRichText({
   }, []);
 
   return (
-    <View>
+    <View style={{ width: '100%' }}>
       {blocks.map((block, bIdx) => {
-        const alignStyle =
-          block.align !== 'left' ? { textAlign: block.align } : undefined;
-        const textStyle = alignStyle ? [style, alignStyle] : style;
+        const alignStyle = { textAlign: block.align };
+        const textStyle = [style, alignStyle];
 
         if (block.type === 'bullet') {
           return (

@@ -181,6 +181,18 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
   );
   const [editorRevision, setEditorRevision] = useState<number>(0);
 
+  // Sections in DocumentEditor are already normalized/escaped on load, so PDF preview & export must treat richText as enabled
+  const richTextRenderMeta = React.useMemo<DocumentMeta>(
+    () => ({
+      ...meta,
+      layoutSettings: {
+        ...(meta.layoutSettings || {}),
+        richText: true,
+      },
+    }),
+    [meta]
+  );
+
   // Mutable refs to track latest editor state across async network boundaries
   const metaRef = useRef<DocumentMeta>(meta);
   const sectionsRef = useRef<DocumentSection[]>(sections);
@@ -1561,7 +1573,7 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
         import('@react-pdf/renderer'),
         import('@/components/pdf/DocumentPdfRenderer'),
       ]);
-      const docElement = <DocumentPdfRenderer meta={meta} sections={sections} />;
+      const docElement = <DocumentPdfRenderer meta={richTextRenderMeta} sections={sections} />;
       const blob = await pdf(docElement).toBlob();
 
       // Extract applicant name from header for clean cross-platform filename
@@ -3371,7 +3383,7 @@ export function DocumentEditor({ initialDocument }: DocumentEditorProps) {
             {isDesktopPreviewLayout && <RichTextToolbar />}
             {hasMountedPreview && (
               <LivePdfPreview
-                meta={meta}
+                meta={richTextRenderMeta}
                 sections={sections}
                 onTextExtracted={handlePreviewTextExtracted}
                 onLocateLine={handleLocatePreviewLine}
