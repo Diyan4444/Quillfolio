@@ -1,6 +1,6 @@
 import React from 'react';
 
-export type GlassVariant = 'light' | 'frosted' | 'dense';
+export type GlassVariant = 'light' | 'frosted' | 'dense' | 'solid';
 
 interface GlassPanelProps extends React.HTMLAttributes<HTMLElement> {
   variant?: GlassVariant;

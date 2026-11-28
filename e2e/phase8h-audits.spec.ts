@@ -518,12 +518,57 @@ test.describe.serial('Phase 8H Audits: Glass, Contrast, Background, Blur Budget,
     await page.screenshot({ path: `${ARTIFACT_DIR}/phase8h_dashboard_4docs_390.png` });
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    for (const preset of ['light', 'frosted', 'dense'] as const) {
+    for (const preset of ['light', 'frosted', 'dense', 'solid'] as const) {
       await page.evaluate((p) => { document.documentElement.dataset.glass = p; }, preset);
       await page.screenshot({ path: `${ARTIFACT_DIR}/phase8h_dashboard_${preset}_idle.png` });
       await page.mouse.move(600, 260);
       await page.waitForTimeout(120);
       await page.screenshot({ path: `${ARTIFACT_DIR}/phase8h_dashboard_${preset}_hover.png` });
     }
+  });
+
+  test('7. Solid glass option persists across reload, has higher background alpha than Dense, and subtle row dividers', async ({ page, context }) => {
+    if (!supabaseUrl || supabaseUrl.includes('placeholder')) return;
+    await addCookies(context);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/settings', { waitUntil: 'load' });
+
+    const parseAlpha = (colorStr: string): number => {
+      const m = colorStr.match(/rgba?\([^)]+,\s*([0-9.]+)\)/);
+      if (m) return Number(m[1]);
+      return colorStr.startsWith('rgb(') ? 1 : 0;
+    };
+
+    const glassGroup = page.getByRole('radiogroup', { name: 'Glass' });
+    const denseBtn = glassGroup.getByRole('radio', { name: 'Dense' });
+    await denseBtn.click();
+    await expect(denseBtn).toHaveAttribute('aria-checked', 'true');
+    const denseBg = await page.locator('#account-info [data-glass-panel="true"]').evaluate((el) => getComputedStyle(el).backgroundColor);
+    const denseAlpha = parseAlpha(denseBg);
+
+    const solidBtn = glassGroup.getByRole('radio', { name: 'Solid' });
+    await solidBtn.click();
+    await expect(solidBtn).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('html')).toHaveAttribute('data-glass', 'solid');
+
+    await page.reload({ waitUntil: 'load' });
+    await expect(page.locator('html')).toHaveAttribute('data-glass', 'solid');
+    await expect(page.getByRole('radiogroup', { name: 'Glass' }).getByRole('radio', { name: 'Solid' })).toHaveAttribute('aria-checked', 'true');
+
+    const solidStyles = await page.evaluate(() => {
+      const panel = document.querySelector('#account-info [data-glass-panel="true"]') as HTMLElement;
+      const dividerRow = document.querySelector('#account-info .divide-y.glass-divider > :nth-child(2)') as HTMLElement;
+      return {
+        panelBg: getComputedStyle(panel).backgroundColor,
+        dividerBorderTop: getComputedStyle(dividerRow).borderTopColor,
+      };
+    });
+
+    const solidAlpha = parseAlpha(solidStyles.panelBg);
+    const dividerAlpha = parseAlpha(solidStyles.dividerBorderTop);
+
+    expect(solidAlpha, `Expected Solid alpha (${solidAlpha}) > Dense alpha (${denseAlpha})`).toBeGreaterThan(denseAlpha);
+    expect(dividerAlpha, `Expected subtle translucent row divider alpha, got ${solidStyles.dividerBorderTop}`).toBeGreaterThan(0);
+    expect(dividerAlpha, `Expected subtle translucent row divider alpha < 0.3, got ${solidStyles.dividerBorderTop}`).toBeLessThan(0.3);
   });
 });
