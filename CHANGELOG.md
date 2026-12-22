@@ -4,7 +4,12 @@ All notable changes to Quillfolio.
 
 ## Unreleased
 
+## [0.1.0] - 2026-12-22
+
+First tagged release.
+
 ### Added
+- Roadmap with known limits and next steps.
 - Contributing guide, code of conduct, security policy, and issue and pull request templates.
 - Automatic checks on every push and pull request.
 - `.env.example`, which the setup steps refer to but git was ignoring.
@@ -18,3 +23,5 @@ All notable changes to Quillfolio.
 
 ### Removed
 - A generated test result file.
+
+[0.1.0]: https://github.com/Diyan4444/Quillfolio/releases/tag/v0.1.0
