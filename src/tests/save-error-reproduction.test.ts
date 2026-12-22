@@ -6,15 +6,19 @@ import { assertTestProjectRefAllowed } from '../lib/test-utils/production-guard'
 import dotenv from 'dotenv';
 dotenv.config({ path: '.env.local' });
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-assertTestProjectRefAllowed(supabaseUrl);
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
+const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
+
+// These tests write to a real development database, so they are skipped when none is configured.
+const hasCredentials = Boolean(supabaseUrl && serviceKey && !supabaseUrl.includes('placeholder'));
+if (hasCredentials) assertTestProjectRefAllowed(supabaseUrl);
 
 const supabase = createClient(
-  supabaseUrl,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
+  supabaseUrl || 'https://placeholder.supabase.co',
+  serviceKey || 'placeholder'
 );
 
-describe('Item 2: Save Error Root Cause & Field Invariant Tests', () => {
+describe.skipIf(!hasCredentials)('Item 2: Save Error Root Cause & Field Invariant Tests', () => {
   let testUserId: string;
   let testProfileId: string;
 

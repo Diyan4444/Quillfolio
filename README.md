@@ -2,7 +2,30 @@
 
 Quillfolio is an intelligent career-profile platform that understands the individual before generating their professional identity across ATS-optimized PDF resumes and academic CVs.
 
+**[Try it live](https://cv-maker-two-chi.vercel.app)**
+
+## Features
+
+- One master profile for your education, experience, projects, publications and skills
+- Separate copies tailored into a resume or an academic CV
+- Three templates with a live A4 preview and PDF download
+- Rule-based checks for applicant tracking systems (ATS)
+- Export all your data, or delete your account, at any time
+
+## Tech Stack
+
+Next.js, React and TypeScript, Supabase (PostgreSQL and sign-in), Drizzle ORM, React PDF, Tailwind CSS, Vitest and Playwright.
+
 ## Getting Started
+
+```bash
+git clone https://github.com/Diyan4444/Quillfolio.git
+cd Quillfolio
+npm ci
+cp .env.example .env.local   # then fill in your own Supabase project
+npm run db:apply
+npm run dev
+```
 
 ### Prerequisites
 - Node.js `>=22.13.0` (LTS)
@@ -349,3 +372,12 @@ Run the following manual checks on physical **iPhone Safari (iOS)** and **Androi
   - Verify the **Edit** tab opens immediately without downloading the PDF worker until **Preview** or **ATS** is tapped.
   - Tap **Preview** and verify A4 PDF rendering, zoom slider, **Fit to width**, section drag/reorder controls, and **Download PDF** save sheet on iOS Safari and Android Chrome.
 
+
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE) © 2026 Diyan Shah
