@@ -16,6 +16,7 @@ First tagged release.
 - README: features, tech stack, quick start and live link.
 
 ### Changed
+- The licence is now Apache 2.0 instead of MIT.
 - Patched vulnerable development packages.
 
 ### Fixed

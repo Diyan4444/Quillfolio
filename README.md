@@ -380,4 +380,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Known limits and next steps are in [ROAD
 
 ## License
 
-[MIT](LICENSE) © 2026 Diyan Shah
+Copyright © 2026 Diyan Shah. Licensed under the [Apache License 2.0](LICENSE).
+
+The fonts in `public/fonts/` keep their own SIL Open Font License; the licence files are in that folder.

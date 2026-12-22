@@ -40,4 +40,4 @@ npm test
 3. Add a line to [CHANGELOG.md](CHANGELOG.md) under "Unreleased" if users will notice the change.
 
 By submitting a contribution you agree that it is licensed under the project's
-[MIT licence](LICENSE).
+[Apache License 2.0](LICENSE).
